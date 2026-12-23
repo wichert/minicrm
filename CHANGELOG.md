@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.6.0](https://github.com/wichert/minicrm/compare/v1.5.2...v1.6.0) (2026-12-23)
+
+
+### Features
+
+* **reply:** select the recipients of a reply ([#78](https://github.com/wichert/minicrm/issues/78)) ([fcd19cf](https://github.com/wichert/minicrm/commit/fcd19cf5f9eb7964ab1f5359ef89b7d7eb2556db))
+* **reply:** show undelivered replies on the thread page ([#79](https://github.com/wichert/minicrm/issues/79)) ([8f0a337](https://github.com/wichert/minicrm/commit/8f0a3373be6b9750f2d312f58e351c11647280e8))
+* **reply:** support multiple attachments ([#76](https://github.com/wichert/minicrm/issues/76)) ([6207aef](https://github.com/wichert/minicrm/commit/6207aefa4b0ed4a94baeb157a47a5edda0b69936))
+
 ## [1.5.2](https://github.com/wichert/minicrm/compare/v1.5.1...v1.5.2) (2026-11-12)
 
 
