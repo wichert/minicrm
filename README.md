@@ -92,6 +92,7 @@ MiniCRM is configured via environment variables:
 | `MINICRM_ACCOUNT_<N>_SMTP_FROM_ADDRESS` | **Yes** | — | Sender email address for outbound replies |
 | `MINICRM_ACCOUNT_<N>_SMTP_FROM_NAME` | No | `MiniCRM Support` | Sender display name for outbound replies |
 | `MINICRM_ACCOUNT_<N>_SMTP_TLS_MODE` | No | `starttls` | SMTP TLS mode: `starttls`, `implicit`, or `none` |
+| `MINICRM_ACCOUNT_<N>_ADDRESS_ALIASES` | No | — | Comma-separated further addresses that deliver to this mailbox, such as `info@example.com`. They count as your own, so they are not offered as reply recipients |
 
 > **Mail server requirement:** MiniCRM also reads each account's `Sent` folder (after `INBOX`) so replies sent from other mail clients appear in the thread. MiniCRM's own replies are de-duplicated by `Message-ID`, so the SMTP server must preserve the `Message-ID` MiniCRM sets, and any copy stored in `Sent` must carry the same one. See [`docs/imap.md`](./docs/imap.md).
 | `MINICRM_OIDC_ISSUER_URL` | **Yes** | — | OIDC issuer URL (must serve `.well-known/openid-configuration`). For Kanidm this is `https://<host>/oauth2/openid/<client>` |
@@ -242,7 +243,7 @@ go run ./cmd/minicrm
    - Filter threads by workflow state (`new`, `in_progress`, `completed`, `spam`) and, for users with access to multiple accounts, by mail account.
    - Click any thread to view its chronological messages, download attachments, or reassign it to another team member.
 3. **Workflow Transitions & Replies (`/threads/{id}`)**:
-   - **`new -> in_progress`**: Click **Start Progress** or send a reply using the **Send Reply** form (sending the first reply automatically transitions a `new` thread to `in_progress`). Several files can be attached to one reply, by choosing them or dragging them onto the reply, and removed again before sending; the attachments can be 20 MB in total.
+   - **`new -> in_progress`**: Click **Start Progress** or send a reply using the **Send Reply** form (sending the first reply automatically transitions a `new` thread to `in_progress`). When several people take part in the thread, select who receives the reply; the default is everyone on the last customer email except your own addresses. Several files can be attached to one reply, by choosing them or dragging them onto the reply, and removed again before sending; the attachments can be 20 MB in total.
    - **`new -> spam`**: Click **Mark as Spam (Move to Junk)** to mark the thread as spam and move its messages to the IMAP `Junk` folder.
    - **`in_progress -> completed`**: Click **Complete Thread (Move to Archive)** to complete the thread and move its messages from `INBOX` to the IMAP `Archive` folder.
    - **Reopening Completed Threads**: When a customer replies to a `completed` thread, a new thread is created with a banner linking to the completed thread. Click **Reopen completed thread & merge this email into existing thread** to reopen the original thread (`completed -> in_progress`) and merge the new message into it.

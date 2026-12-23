@@ -95,6 +95,7 @@ func TestLoadPublicPKCEClientRequiresSessionEncryptionKey(t *testing.T) {
 func TestLoadTwoAccounts(t *testing.T) {
 	setRequiredEnv(t)
 	setAccountEnv(t, 2, "sales")
+	t.Setenv("MINICRM_ACCOUNT_2_ADDRESS_ALIASES", "info@example.com,orders@example.com")
 
 	cfg, err := config.Load()
 	if err != nil {
@@ -102,6 +103,9 @@ func TestLoadTwoAccounts(t *testing.T) {
 	}
 	if len(cfg.Accounts) != 2 {
 		t.Fatalf("got %d accounts, want 2", len(cfg.Accounts))
+	}
+	if len(cfg.Accounts[0].AddressAliases) != 0 || strings.Join(cfg.Accounts[1].AddressAliases, " ") != "info@example.com orders@example.com" {
+		t.Fatalf("unexpected address aliases: %+v", cfg.Accounts)
 	}
 	if cfg.Accounts[0].ID != "support" || cfg.Accounts[1].ID != "sales" {
 		t.Fatalf("unexpected accounts: %+v", cfg.Accounts)

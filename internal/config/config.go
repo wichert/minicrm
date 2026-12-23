@@ -43,6 +43,10 @@ type MailAccountConfig struct {
 	SMTPFromAddress string `env:"SMTP_FROM_ADDRESS,required"`
 	SMTPFromName    string `env:"SMTP_FROM_NAME" envDefault:"MiniCRM Support"`
 	SMTPTLSMode     string `env:"SMTP_TLS_MODE" envDefault:"starttls"` // "starttls", "implicit", "none"
+
+	// AddressAliases are further addresses that deliver to this account's mailbox. They are our
+	// own addresses, so replies are not sent to them.
+	AddressAliases []string `env:"ADDRESS_ALIASES"`
 }
 
 // AccountEnvPrefixFormat is the printf format for a mail account's env var prefix.

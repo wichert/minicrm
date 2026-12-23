@@ -809,6 +809,7 @@ func buildAccountTestServer(t *testing.T) (*web.Server, *testWebStore, http.Hand
 	wfSvc := workflow.NewService(store, auditLogger, nil)
 	outbox := mail.NewOutboxWorker(outboxStoreAdapter{store}, attStore, []mail.AccountSenderConfig{
 		{AccountID: "support", FromAddress: "support@example.com", FromName: "Support", Transport: &noopSMTP{}},
+		{AccountID: "sales", FromAddress: "sales@example.com", FromName: "Sales", Transport: &noopSMTP{}},
 	}, auditLogger, "example.com", nil, nil)
 	sm := auth.NewSessionManager(false)
 	authSvc := auth.NewService(store, auditLogger, sm, nil, "admin@example.com")
@@ -1781,7 +1782,7 @@ func newReplyRequest(t *testing.T, threadID uuid.UUID, body string, files ...rep
 	t.Helper()
 	var buf bytes.Buffer
 	writer := multipart.NewWriter(&buf)
-	for key, value := range map[string]string{"body_text": body, "draft_revision": uuid.Nil.String()} {
+	for key, value := range map[string]string{"body_text": body, "recipient": "bob@customer.example", "draft_revision": uuid.Nil.String()} {
 		if err := writer.WriteField(key, value); err != nil {
 			t.Fatalf("WriteField(%s): %v", key, err)
 		}
@@ -3085,7 +3086,7 @@ func TestReplySendsExactlyOneAppendToSentJob(t *testing.T) {
 		ID: threadID, AccountID: "support", Status: sqlc.ThreadStatusNew, CustomerEmail: "bob@customer.example",
 		LastMessageAt: time.Now().UTC(),
 	}
-	form := url.Values{"body_text": {"A single reply"}, "draft_revision": {uuid.Nil.String()}}
+	form := url.Values{"body_text": {"A single reply"}, "recipient": {"bob@customer.example"}, "draft_revision": {uuid.Nil.String()}}
 	req := httptest.NewRequest(http.MethodPost, "/threads/"+threadID.String()+"/reply", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()

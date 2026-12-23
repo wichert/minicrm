@@ -91,7 +91,7 @@ export function setupReplySheet() {
           return;
         }
         // An invalid form never fires submit, so latching here would leave the
-        // shortcut dead after the operator fixes the attachments.
+        // shortcut dead after the operator fixes the form.
         if (!sendForm.reportValidity()) {
           return;
         }

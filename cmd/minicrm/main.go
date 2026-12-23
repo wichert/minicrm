@@ -133,7 +133,7 @@ func run(logger *slog.Logger) error {
 		accountEndpoints[acct.ID] = endpoint
 		syncWorkers = append(syncWorkers,
 			mail.NewIMAPSyncWorker(acct.ID, queries, matcher, attStore, dialer, acct.IMAPPollInterval, logger).WithEndpoint(endpoint).WithInitialSyncDays(acct.IMAPInitialSyncDays).
-				WithTransitioner(wfSvc).WithOwnAddresses(acct.SMTPFromAddress, acct.IMAPUsername, acct.SMTPUsername))
+				WithTransitioner(wfSvc).WithOwnAddresses(append([]string{acct.SMTPFromAddress, acct.IMAPUsername, acct.SMTPUsername}, acct.AddressAliases...)...))
 		accountSenders = append(accountSenders, mail.AccountSenderConfig{
 			AccountID:    acct.ID,
 			FromAddress:  acct.SMTPFromAddress,
@@ -141,6 +141,7 @@ func run(logger *slog.Logger) error {
 			Transport:    mail.NewGoMailTransport(acct.SMTPHost, acct.SMTPPort, acct.SMTPUsername, acct.SMTPPassword, acct.SMTPTLSMode),
 			SMTPServer:   net.JoinHostPort(acct.SMTPHost, strconv.Itoa(acct.SMTPPort)),
 			SMTPUsername: acct.SMTPUsername,
+			OwnAddresses: append([]string{acct.IMAPUsername}, acct.AddressAliases...),
 		})
 	}
 

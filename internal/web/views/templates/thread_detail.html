@@ -183,6 +183,9 @@
     {{if .Attachments}}<span class="attachment-chip" title="{{len .Attachments}} attachment(s)">&#128206; {{len .Attachments}}</span>{{end}}
     <time class="muted message-time" title="{{.FullSent}}">{{.FormattedSent}}</time>
   </summary>
+  {{if or .Email.ToAddresses .Email.CCAddresses}}
+  <p class="message-recipients muted">{{if .Email.ToAddresses}}To: {{range $i, $a := .Email.ToAddresses}}{{if $i}}, {{end}}{{$a.Email}}{{end}}{{end}}{{if .Email.CCAddresses}} Cc: {{range $i, $a := .Email.CCAddresses}}{{if $i}}, {{end}}{{$a.Email}}{{end}}{{end}}</p>
+  {{end}}
   {{if .HasRemoteImages}}
   <div class="remote-image-notice">
     <p>Remote images blocked for your privacy. Loading them may tell the sender you opened this message.</p>
@@ -263,11 +266,12 @@
 <section class="card reply-card" id="reply">
   <button type="button" class="reply-sheet-close" data-close-reply-sheet aria-label="Close reply">&times;</button>
   <h2>Send reply</h2>
+  {{$many := gt (len .ReplyRecipients) 1}}
   <details class="reply-context-details" open>
-    <summary>{{.AccountName}} &rarr; {{if .Thread.CustomerName}}{{.Thread.CustomerName}}{{else}}{{.Thread.CustomerEmail}}{{end}}</summary>
+    <summary>{{if $many}}From {{.AccountName}}{{else}}{{.AccountName}}{{range .ReplyRecipients}} &rarr; {{if .Name}}{{.Name}}{{else}}{{.Email}}{{end}}{{end}}{{end}}</summary>
     <dl class="reply-context">
       <div><dt>From</dt><dd>{{.AccountName}} &lt;{{.AccountFromAddress}}&gt;</dd></div>
-      <div><dt>To</dt><dd>{{if .Thread.CustomerName}}{{.Thread.CustomerName}} {{end}}&lt;{{.Thread.CustomerEmail}}&gt;</dd></div>
+      {{if not $many}}<div><dt>To</dt><dd>{{range .ReplyRecipients}}{{if .Name}}{{.Name}} {{end}}&lt;{{.Email}}&gt;{{else}}No valid address{{end}}</dd></div>{{end}}
     </dl>
   </details>
   {{if eq .Thread.Status "new"}}
@@ -281,6 +285,16 @@
   <form method="post" action="/threads/{{.Thread.ID}}/reply" enctype="multipart/form-data" class="reply-form" data-draft-url="/threads/{{.Thread.ID}}/draft">
     <input type="hidden" name="draft_revision" value="{{.DraftRevision}}">
     <input type="hidden" name="body_formatting" value="{{.DraftFormatting}}" disabled>
+    {{if $many}}
+    <fieldset class="reply-recipients">
+      <legend>Send to</legend>
+      {{range .ReplyRecipients}}
+      <label><input type="checkbox" name="recipient" value="{{.Email}}" autocomplete="off"{{if .Selected}} checked{{end}}> <span>{{if .Name}}{{.Name}} {{end}}&lt;{{.Email}}&gt;{{if .CC}} <span class="muted">(Cc)</span>{{end}}</span></label>
+      {{end}}
+    </fieldset>
+    {{else}}
+    {{range .ReplyRecipients}}<input type="hidden" name="recipient" value="{{.Email}}">{{end}}
+    {{end}}
     <div class="field">
       <label for="reply-body">Message</label>
       <textarea id="reply-body" class="reply-textarea" name="body_text" rows="6" required placeholder="Write your reply...">{{.ReplyDraft}}</textarea>
