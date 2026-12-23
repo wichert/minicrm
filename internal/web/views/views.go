@@ -446,9 +446,9 @@ func FormatFileSize(size int64) string {
 	case size < 1024:
 		return fmt.Sprintf("%d B", size)
 	case size < 1024*1024:
-		return fmt.Sprintf("%.1f KB", float64(size)/1024)
+		return fmt.Sprintf("%.0f KB", float64(size)/1024)
 	default:
-		return fmt.Sprintf("%.1f MB", float64(size)/(1024*1024))
+		return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(size)/(1024*1024)), ".0") + " MB"
 	}
 }
 

@@ -1839,7 +1839,7 @@ func TestReplyAttachments(t *testing.T) {
 			name:       "too large together",
 			files:      []replyFile{{"a.bin", bytes.Repeat([]byte("a"), 11*mib)}, {"b.bin", bytes.Repeat([]byte("b"), 11*mib)}},
 			wantStatus: http.StatusRequestEntityTooLarge,
-			wantError:  "at most 20.0 MB in total",
+			wantError:  "at most 20 MB in total",
 			wantText:   "autosaved text",
 		},
 	}
@@ -1900,8 +1900,10 @@ func TestReplyFormAcceptsMultipleAttachments(t *testing.T) {
 	}
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/threads/"+threadID.String(), nil))
-	if want := `type="file" name="attachment" multiple data-max-bytes="20971520"`; !strings.Contains(rec.Body.String(), want) {
-		t.Fatalf("reply form must contain %s: %s", want, rec.Body.String())
+	for _, want := range []string{`type="file" name="attachment" multiple`, `data-max-bytes="20971520"`, "Up to 20 MB in total"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("reply form must contain %s: %s", want, rec.Body.String())
+		}
 	}
 }
 
@@ -2456,8 +2458,8 @@ func TestAttachmentPreviewAndViewEndpoints(t *testing.T) {
 		`<img class="attachment-preview-img" src="/attachments/` + pngAtt.String() + `/view"`,
 		`aria-label="View screenshot.png"`,
 		`aria-label="Download screenshot.png"`,
-		`Image &middot; 1.0 KB`,
-		`PDF document &middot; 2.0 KB`,
+		`Image &middot; 1 KB`,
+		`PDF document &middot; 2 KB`,
 		`href="/attachments/` + pdfAtt.String() + `/view"`,
 		`href="/attachments/` + pdfAtt.String() + `/download"`,
 		`href="/attachments/` + svgAtt.String() + `/download"`,
