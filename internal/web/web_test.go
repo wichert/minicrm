@@ -3,6 +3,7 @@ package web_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -1769,6 +1771,142 @@ func TestReplyValidationErrorRenderedOnceNextToField(t *testing.T) {
 	}
 }
 
+type replyFile struct {
+	name string
+	data []byte
+}
+
+// newReplyRequest builds the multipart request the reply form submits.
+func newReplyRequest(t *testing.T, threadID uuid.UUID, body string, files ...replyFile) *http.Request {
+	t.Helper()
+	var buf bytes.Buffer
+	writer := multipart.NewWriter(&buf)
+	for key, value := range map[string]string{"body_text": body, "draft_revision": uuid.Nil.String()} {
+		if err := writer.WriteField(key, value); err != nil {
+			t.Fatalf("WriteField(%s): %v", key, err)
+		}
+	}
+	for _, file := range files {
+		part, err := writer.CreateFormFile("attachment", file.name)
+		if err != nil {
+			t.Fatalf("CreateFormFile(%s): %v", file.name, err)
+		}
+		if _, err := part.Write(file.data); err != nil {
+			t.Fatalf("write %s: %v", file.name, err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("close multipart writer: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/threads/"+threadID.String()+"/reply", &buf)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	return req
+}
+
+func TestReplyAttachments(t *testing.T) {
+	const mib = 1 << 20
+	tests := []struct {
+		name       string
+		files      []replyFile
+		wantStatus int
+		wantError  string
+		wantText   string
+	}{
+		{name: "none", wantStatus: http.StatusSeeOther},
+		{
+			name:       "several, including two with the same name",
+			files:      []replyFile{{"a.txt", []byte("first")}, {"b.pdf", []byte("second")}, {"a.txt", []byte("third")}},
+			wantStatus: http.StatusSeeOther,
+		},
+		{
+			name:       "large file is stored whole",
+			files:      []replyFile{{"large.bin", bytes.Repeat([]byte("x"), 17*mib)}, {"small.txt", []byte("small")}},
+			wantStatus: http.StatusSeeOther,
+		},
+		{
+			name:       "exactly at the limit together",
+			files:      []replyFile{{"a.bin", bytes.Repeat([]byte("a"), 10*mib)}, {"b.bin", bytes.Repeat([]byte("b"), 10*mib)}},
+			wantStatus: http.StatusSeeOther,
+		},
+		{
+			name:       "empty file is reported",
+			files:      []replyFile{{"a.txt", []byte("first")}, {"empty.txt", nil}},
+			wantStatus: http.StatusUnprocessableEntity,
+			wantError:  "empty.txt",
+			wantText:   "submitted text",
+		},
+		{
+			name:       "too large together",
+			files:      []replyFile{{"a.bin", bytes.Repeat([]byte("a"), 11*mib)}, {"b.bin", bytes.Repeat([]byte("b"), 11*mib)}},
+			wantStatus: http.StatusRequestEntityTooLarge,
+			wantError:  "at most 20 MB in total",
+			wantText:   "autosaved text",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, store, router, _, _ := buildAccountTestServer(t)
+			threadID := uuid.New()
+			store.threads[threadID] = sqlc.Thread{
+				ID: threadID, AccountID: "support", Status: sqlc.ThreadStatusInProgress,
+				CustomerEmail: "bob@customer.example", LastMessageAt: time.Now().UTC(),
+			}
+			tmp := t.TempDir()
+			t.Setenv("TMPDIR", tmp)
+			store.drafts[threadID] = sqlc.ReplyDraft{ThreadID: threadID, AccountID: "support", Body: "autosaved text"}
+
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, newReplyRequest(t, threadID, "submitted text", tc.files...))
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status %d, want %d: %s", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
+				t.Errorf("temporary upload files left behind: %v (err %v)", left, err)
+			}
+			if tc.wantError != "" {
+				if !strings.Contains(rec.Body.String(), tc.wantError) {
+					t.Errorf("missing error %q: %s", tc.wantError, rec.Body.String())
+				}
+				if !strings.Contains(rec.Body.String(), tc.wantText+"</textarea>") {
+					t.Errorf("reply text %q not kept in the form: %s", tc.wantText, rec.Body.String())
+				}
+				if len(store.emails) != 0 || len(store.attachments) != 0 {
+					t.Errorf("rejected reply stored %d emails and %d attachments", len(store.emails), len(store.attachments))
+				}
+				return
+			}
+			var got, want []string
+			for _, att := range store.attachments {
+				got = append(got, fmt.Sprintf("%s %d %s", att.Filename, att.SizeBytes, att.SHA256Hex))
+			}
+			for _, file := range tc.files {
+				want = append(want, fmt.Sprintf("%s %d %x", file.name, len(file.data), sha256.Sum256(file.data)))
+			}
+			slices.Sort(got)
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Errorf("stored attachments %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestReplyFormAcceptsMultipleAttachments(t *testing.T) {
+	_, store, router, _, _ := buildAccountTestServer(t)
+	threadID := uuid.New()
+	store.threads[threadID] = sqlc.Thread{
+		ID: threadID, AccountID: "support", Status: sqlc.ThreadStatusInProgress,
+		CustomerEmail: "bob@customer.example", LastMessageAt: time.Now().UTC(),
+	}
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/threads/"+threadID.String(), nil))
+	for _, want := range []string{`type="file" name="attachment" multiple`, `data-max-bytes="20971520"`, "Up to 20 MB in total"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("reply form must contain %s: %s", want, rec.Body.String())
+		}
+	}
+}
+
 func TestSettingsEndpointsAcceptMultipartForm(t *testing.T) {
 	_, store, router, multiUser, _ := buildAccountTestServer(t)
 
@@ -2186,6 +2324,13 @@ func TestLayoutAccessibilityAndStaticAssets(t *testing.T) {
 
 func TestInboxDefaultsToOpenQueueAndShowsSnippets(t *testing.T) {
 	_, store, router, multiUser, _ := buildAccountTestServer(t)
+	// The age label counts calendar days in the display timezone, so a fixed number of
+	// hours would give a different label depending on the time of day.
+	loc, err := time.LoadLocation(store.settings.DisplayTimezone)
+	if err != nil {
+		t.Fatalf("LoadLocation: %v", err)
+	}
+	waitSince := time.Now().In(loc).AddDate(0, 0, -2)
 	for name, status := range map[string]sqlc.ThreadStatus{
 		"Open one": sqlc.ThreadStatusNew, "Done one": sqlc.ThreadStatusCompleted, "Junk one": sqlc.ThreadStatusSpam,
 	} {
@@ -2194,7 +2339,7 @@ func TestInboxDefaultsToOpenQueueAndShowsSnippets(t *testing.T) {
 			ID: id, AccountID: "support", SubjectDisplay: name, Status: status, AssigneeID: &multiUser.ID,
 			CustomerEmail: "a@client.com", LastMessageAt: time.Now().UTC(),
 			MessageCount: 3, LatestBodyText: "Latest   words\nhere", LatestDirection: "outbound",
-			OpenedAt: time.Now().UTC().Add(-50 * time.Hour), WaitSince: time.Now().UTC().Add(-50 * time.Hour),
+			OpenedAt: waitSince, WaitSince: waitSince,
 		}
 	}
 	rec := httptest.NewRecorder()
@@ -2313,8 +2458,8 @@ func TestAttachmentPreviewAndViewEndpoints(t *testing.T) {
 		`<img class="attachment-preview-img" src="/attachments/` + pngAtt.String() + `/view"`,
 		`aria-label="View screenshot.png"`,
 		`aria-label="Download screenshot.png"`,
-		`Image &middot; 1.0 KB`,
-		`PDF document &middot; 2.0 KB`,
+		`Image &middot; 1 KB`,
+		`PDF document &middot; 2 KB`,
 		`href="/attachments/` + pdfAtt.String() + `/view"`,
 		`href="/attachments/` + pdfAtt.String() + `/download"`,
 		`href="/attachments/` + svgAtt.String() + `/download"`,

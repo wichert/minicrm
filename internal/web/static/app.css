@@ -1931,18 +1931,155 @@ details.message:not([open]) > .message-header {
   gap: 0.75rem;
 }
 
-.file-field {
+.reply-footer [data-draft-status] {
+  flex: 1 1 auto;
+}
+
+/* Adding files, the total, and the list of files to send live in one box. */
+.attachment-field {
+  border: 1px dashed #94a3b8;
+  border-radius: 0.5rem;
+  background: var(--bg);
+}
+
+.attachment-picker {
+  position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem;
-  font-size: 0.88rem;
+  justify-content: space-between;
+  gap: 0.15rem 1rem;
+  min-height: 3.25rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.45rem;
+  font-size: 0.9rem;
+}
+
+.attachment-picker label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   color: var(--muted);
 }
 
-.file-field input[type="file"] {
-  border: none;
+.attachment-picker svg {
+  flex: none;
+  color: var(--primary);
+}
+
+.attachment-picker-action {
+  color: var(--primary-strong);
+  font-weight: 600;
+}
+
+.attachment-picker-drag {
+  display: none;
+}
+
+.attachment-status {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* With JavaScript the input is an invisible layer over the whole row, so the row
+   opens the picker and the browser's validation message points at it. */
+html.js .attachment-picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+html.js .attachment-picker input::file-selector-button {
+  cursor: pointer;
+}
+
+html.js .attachment-picker:hover {
+  background: var(--primary-soft);
+}
+
+.attachment-picker:has(:focus-visible) {
+  box-shadow: var(--focus);
+}
+
+.attachment-field .attachment-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  padding: 0.25rem 0.6rem 0.6rem;
+  font-size: 0.9rem;
+}
+
+.attachment-field .attachment-thumb {
+  flex-basis: 40px;
+  width: 40px;
+  height: 40px;
+}
+
+.attachment-thumb canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.attachment-field .attachment-name:hover {
+  color: inherit;
+  text-decoration: none;
+}
+
+.attachment-remove {
+  flex: none;
   padding: 0;
-  font-size: 0.88rem;
+  background: none;
+  cursor: pointer;
+}
+
+.attachment-remove:hover {
+  color: var(--danger);
+}
+
+.attachment-field[data-invalid] {
+  border-color: var(--danger);
+}
+
+.attachment-field[data-invalid] .attachment-status {
+  color: var(--danger-strong);
+  font-weight: 500;
+}
+
+/* While files are dragged over the page, the whole reply card is the drop area. */
+.reply-card {
+  position: relative;
+}
+
+.reply-card[data-dropping]::after {
+  content: "Drop files here to attach them";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--primary);
+  border-radius: inherit;
+  background: rgba(238, 242, 255, 0.92);
+  color: var(--primary-strong);
+  font-size: 1.1rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html.js .attachment-picker-drag {
+    display: inline;
+  }
+}
+
+@media (pointer: coarse) {
+  .attachment-remove {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .activity-card > summary {
@@ -2086,8 +2223,7 @@ details.message:not([open]) > .message-header {
   input,
   select,
   textarea,
-  .inline-field select,
-  .file-field input[type="file"] {
+  .inline-field select {
     font-size: 1rem;
   }
 
@@ -2286,15 +2422,6 @@ details.message:not([open]) > .message-header {
 
   .actions-group {
     width: 100%;
-  }
-
-  .file-field {
-    flex-wrap: wrap;
-    max-width: 100%;
-  }
-
-  .file-field input[type="file"] {
-    max-width: 100%;
   }
 
   .reply-footer .btn {

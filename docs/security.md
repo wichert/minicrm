@@ -88,4 +88,4 @@ In addition, `/emails/{id}/body` embeds a `<meta http-equiv="Content-Security-Po
 - **Cross-Site Request Forgery (CSRF) Protection**:
   - Enforced globally via Go's `http.NewCrossOriginProtection()` (`Sec-Fetch-Site` and `Origin` header validation) paired with `SameSite=Lax`, `HttpOnly`, `__Host-` prefixed `Secure` session cookies.
 - **Request Body Size Bounds**:
-  - Every `POST` handler wraps `r.Body` with `http.MaxBytesReader` (`64 KiB` for standard forms, `20 MiB` for multipart reply uploads) to prevent memory-exhaustion DoS attacks.
+  - Every `POST` handler wraps `r.Body` with `http.MaxBytesReader` (`64 KiB` for standard forms, `21 MiB` for multipart reply uploads: `20 MiB` for all attachments together plus room for the message) to prevent memory-exhaustion DoS attacks.
