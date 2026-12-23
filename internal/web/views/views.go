@@ -137,6 +137,14 @@ type EventItemView struct {
 	Section string
 }
 
+// ReplyRecipientView is an address the operator can send the reply to.
+type ReplyRecipientView struct {
+	Name     string
+	Email    string
+	CC       bool
+	Selected bool
+}
+
 // ThreadDetailViewData holds data for rendering a single conversation thread.
 type ThreadDetailViewData struct {
 	WideLayout    bool
@@ -168,6 +176,7 @@ type ThreadDetailViewData struct {
 	ReplyDraft         string
 	// MaxAttachmentBytes is the limit for all attachments of one reply together.
 	MaxAttachmentBytes int64
+	ReplyRecipients    []ReplyRecipientView
 	DraftRevision      string
 	DraftFormatting    string
 	PreviousThreads    []ThreadSummaryItem

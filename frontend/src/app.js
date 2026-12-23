@@ -16,6 +16,7 @@ import { setupInboxAutoRefresh, setupPullToRefresh } from "./inbox-refresh.js";
 import { setupEmailFrames } from "./frames.js";
 import { setupSplitListScroll, setupSplitListInert } from "./split-pane.js";
 import { setupKeyboardNav } from "./keys.js";
+import { setupReplyRecipients } from "./recipients.js";
 import { setupReplySheet } from "./reply.js";
 import { setupAutoSubmit, setupConfirmDialog, setupFilterAutoSubmit, setupFlashDismiss, setupMessageToggle } from "./chrome.js";
 
@@ -37,6 +38,7 @@ document.addEventListener("DOMContentLoaded", () => {
   setupMessageToggle();
   setupReplySheet();
   setupReplyAttachments();
+  setupReplyRecipients();
   setupRowLinks();
   setupRowMenus();
   const refresh = setupInboxAutoRefresh();

@@ -145,6 +145,8 @@ func TestComposeReplySMTPSendAndIMAPSentAppend(t *testing.T) {
 		MessageID:     "orig-1@client.com",
 		ReferencesIDs: []string{"root-0@client.com"},
 		FromAddress:   "customer@client.com",
+		ToAddresses:   []sqlc.Address{{Email: "support@company.com"}, {Email: "colleague@client.com"}},
+		CCAddresses:   []sqlc.Address{{Email: "boss@client.com"}, {Email: "other@client.com"}},
 		Subject:       "Billing Help",
 		SentAt:        time.Now().UTC(),
 	})
@@ -152,6 +154,7 @@ func TestComposeReplySMTPSendAndIMAPSentAppend(t *testing.T) {
 	replyEmail, err := outboxWorker.ComposeAndQueueReply(ctx, mail.ComposeReplyParams{
 		ThreadID:     thread.ID,
 		SenderUserID: baseStore.defaultUser.ID,
+		Recipients:   []string{"colleague@client.com", "Boss@Client.com"},
 		BodyText:     "ignored",
 		Formatting:   `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"We have updated your invoice.","marks":[{"type":"strong"}]}]}]}`,
 		Attachments: []mail.OutgoingAttachmentInput{{
@@ -189,6 +192,7 @@ func TestComposeReplySMTPSendAndIMAPSentAppend(t *testing.T) {
 		"multipart/alternative", "text/plain", "text/html",
 		`filename="invoice.txt"`, base64.StdEncoding.EncodeToString([]byte("invoice #100")),
 		`filename="terms.txt"`, base64.StdEncoding.EncodeToString([]byte("payment terms")),
+		"To: <colleague@client.com>\r\n", "Cc: <boss@client.com>\r\n",
 	} {
 		if !strings.Contains(smtpTransport.sentRaw[0], expected) {
 			t.Fatalf("missing %s in SMTP MIME", expected)

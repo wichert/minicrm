@@ -67,6 +67,24 @@ func TestLoadValidConfig(t *testing.T) {
 	}
 }
 
+func TestLoadOurEmailDomain(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("MINICRM_OUR_EMAIL_DOMAIN", " Example.COM ")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("expected valid config, got error: %v", err)
+	}
+	if cfg.OurEmailDomain != "example.com" {
+		t.Fatalf("got domain %q, want example.com", cfg.OurEmailDomain)
+	}
+	for _, value := range []string{"@example.com", "info@example.com", "example.com,example.org"} {
+		t.Setenv("MINICRM_OUR_EMAIL_DOMAIN", value)
+		if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "MINICRM_OUR_EMAIL_DOMAIN") {
+			t.Fatalf("%q: expected a domain error, got %v", value, err)
+		}
+	}
+}
+
 func TestLoadPublicPKCEClientWithoutSecret(t *testing.T) {
 	setRequiredEnv(t)
 	t.Setenv("MINICRM_OIDC_CLIENT_SECRET", "")

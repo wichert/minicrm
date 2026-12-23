@@ -62,6 +62,16 @@ Leading reply and forward prefixes are stripped iteratively (case-insensitive):
 ### Replies From Other Mail Clients (outbound threading)
 Messages found in the `Sent` folder are linked with `Matcher.ResolveOutboundThread`: header match first, then subject + recipient-as-customer. It is **attach-only**: it never creates a thread, ignores `spam` threads, never changes status itself, and never reopens a `completed` thread (the reply is attached silently). The IMAP sync worker then moves a `new` thread to `in_progress` via `workflow.Service.Transition` (no new transitions are introduced). `Matcher.CreateThreadFromOutbound` creates a thread only when a customer replies to an externally sent message that no thread contains (see [`docs/imap.md`](./imap.md)). External replies never assign the thread.
 
+### Reply Recipients
+Several people can take part in one thread. The reply form lists every sender and recipient in the thread, except our own addresses, and the operator selects who receives the reply:
+
+- **Default**: the sender and the `To` and `Cc` recipients of the last customer email. Somebody who was in `Cc` there also gets the reply in `Cc`. Bounces and automatic replies do not count as customer email. If the thread has no customer email, the default is the thread's customer (`threads.customer_email`).
+- **Our own addresses** are the from address, IMAP username, SMTP username of every configured mail account, all addresses in `MINICRM_OUR_EMAIL_DOMAIN`, and the sender of any outbound email in the thread. The thread's customer can always be selected, even if it is one of these addresses.
+- The server only accepts addresses from this list and requires at least one. The selection is not part of the saved draft: opening the thread again shows the default.
+- With a single possible recipient, the form shows the address without a choice.
+
+Who a message was sent to is stored in `emails.to_addresses` and `emails.cc_addresses` and shown above the message. Changing the recipients does not change the thread's customer.
+
 ## 2. Workflow State Machine (`internal/workflow/service.go`)
 
 ```text

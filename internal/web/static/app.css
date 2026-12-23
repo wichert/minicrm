@@ -847,6 +847,22 @@ p.card.empty-state {
   overflow-wrap: anywhere;
 }
 
+.reply-recipients {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.reply-recipients label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+
 .reply-form {
   display: flex;
   flex-direction: column;
@@ -1912,6 +1928,13 @@ details.message > .attachments {
   margin: 0;
   padding: 0.7rem 1.1rem;
   border-top: 1px solid var(--border);
+}
+
+.message-recipients {
+  margin: 0;
+  padding: 0.5rem 1.1rem;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
 }
 
 .message-outbound > .message-header {

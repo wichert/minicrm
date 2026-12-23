@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -1088,6 +1089,16 @@ func (s *Server) renderThreadDetail(w http.ResponseWriter, r *http.Request, user
 			draft.Revision = submittedRevision
 		}
 	}
+	// A rejected reply keeps the operator's selection, including an empty one.
+	keepSelection := len(replyErrors) > 0 && replySubmitted
+	var recipients []views.ReplyRecipientView
+	for _, rcpt := range s.outbox.ReplyRecipients(thread, emails) {
+		selected := rcpt.Default
+		if keepSelection {
+			selected = slices.Contains(r.PostForm["recipient"], rcpt.Email)
+		}
+		recipients = append(recipients, views.ReplyRecipientView{Name: rcpt.Name, Email: rcpt.Email, CC: rcpt.CC, Selected: selected})
+	}
 	b := s.appBranding()
 	backURL := s.resolveInboxBackURL(r)
 
@@ -1122,6 +1133,7 @@ func (s *Server) renderThreadDetail(w http.ResponseWriter, r *http.Request, user
 		ReplyAllowed:       replyAllowed,
 		ReplyDraft:         replyDraft,
 		MaxAttachmentBytes: maxReplyAttachmentBytes,
+		ReplyRecipients:    recipients,
 		DraftRevision:      draft.Revision.String(),
 		DraftFormatting:    draft.Formatting,
 		PreviousThreads:    history,
@@ -1464,6 +1476,7 @@ func (s *Server) HandleReplyThread(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.outbox.ComposeAndQueueReply(ctx, mail.ComposeReplyParams{
 		ThreadID:      threadID,
 		SenderUserID:  user.ID,
+		Recipients:    r.PostForm["recipient"],
 		BodyText:      bodyText,
 		Formatting:    r.FormValue("body_formatting"),
 		Attachments:   uploaded,

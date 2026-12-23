@@ -129,6 +129,7 @@ Implemented in `internal/mail/smtp_sender.go`.
 1. **Transactional Outbox Queueing (`ComposeAndQueueReply`)**:
    - Generates a unique `Message-ID` (`<uuid@MINICRM_MAIL_DOMAIN>`).
    - Populates `In-Reply-To` with the latest email's `Message-ID` in the thread and appends to the `References` chain (capped at the last 20 IDs).
+   - Sends to the recipients the operator selected. `OutboxWorker.ReplyRecipients` (`internal/mail/recipients.go`) determines who can be selected and who is selected by default; see [Reply recipients](./workflow-and-threading.md#reply-recipients). Any other address is rejected.
    - Prefixes `Subject` with `Re: ` if not already present.
    - Writes uploaded attachments to local disk (`storage.Store.Save`), inserts the `outbound` row into `emails`, and inserts a `pending` row into `outbox_emails`.
 2. **SMTP Delivery & IMAP `APPEND` (`ProcessPending`)**:

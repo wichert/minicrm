@@ -193,6 +193,9 @@ type OutboundMessageMetadata struct {
 	SentAt        time.Time
 	// OwnAddresses are addresses of the mail account itself; they are never treated as the customer.
 	OwnAddresses []string
+	// OwnDomain is the domain of our own addresses. An address in it is only treated as the
+	// customer when there is no other recipient, so mail to a colleague still gets a thread.
+	OwnDomain string
 }
 
 // OutboundResolution describes where an externally sent message belongs.
@@ -252,13 +255,18 @@ func (m *Matcher) ResolveOutboundThread(ctx context.Context, msg OutboundMessage
 
 // CreateThreadFromOutbound creates a new thread for a message that was first sent from outside
 // MiniCRM and has since received a customer reply. The customer is the first recipient that is not
-// one of the account's own addresses; ok is false when there is none.
+// one of our own addresses; ok is false when there is none.
 func (m *Matcher) CreateThreadFromOutbound(ctx context.Context, msg OutboundMessageMetadata) (thread sqlc.Thread, ok bool, err error) {
 	var customer sqlc.Address
 	for _, r := range msg.Recipients {
 		if r.Email != "" && !isOwnAddress(r.Email, msg.FromAddress, msg.OwnAddresses) {
-			customer = r
-			break
+			if !InDomain(r.Email, msg.OwnDomain) {
+				customer = r
+				break
+			}
+			if customer.Email == "" {
+				customer = r
+			}
 		}
 	}
 	if customer.Email == "" {
@@ -283,6 +291,12 @@ func (m *Matcher) CreateThreadFromOutbound(ctx context.Context, msg OutboundMess
 		BodyText: msg.BodyText, ToAddresses: toList, SentAt: msg.SentAt, Origin: "outbound",
 	})
 	return created, err == nil, err
+}
+
+// InDomain reports whether an email address belongs to domain. An empty domain has no addresses.
+func InDomain(addr, domain string) bool {
+	at := strings.LastIndexByte(addr, '@')
+	return domain != "" && at >= 0 && strings.EqualFold(addr[at+1:], domain)
 }
 
 func isOwnAddress(addr, from string, own []string) bool {

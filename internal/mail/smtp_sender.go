@@ -28,8 +28,10 @@ type OutgoingAttachmentInput struct {
 
 // ComposeReplyParams describes an operator's outbound reply to a thread.
 type ComposeReplyParams struct {
-	ThreadID      uuid.UUID
-	SenderUserID  uuid.UUID
+	ThreadID     uuid.UUID
+	SenderUserID uuid.UUID
+	// Recipients are the selected addresses; each must be one of OutboxWorker.ReplyRecipients.
+	Recipients    []string
 	BodyText      string
 	Formatting    string
 	Attachments   []OutgoingAttachmentInput
@@ -147,8 +149,11 @@ type AccountSenderConfig struct {
 	FromAddress string
 	FromName    string
 	Transport   SMTPTransport
+	// OwnAddresses are further addresses of the account itself. Like FromAddress and SMTPUsername
+	// they are never offered as reply recipients.
+	OwnAddresses []string
 	// SMTPServer (host:port) and SMTPUsername are used only to identify the account's
-	// SMTP login in log records; they are optional.
+	// SMTP login in log records and to recognize our own addresses; they are optional.
 	SMTPServer   string
 	SMTPUsername string
 }
@@ -158,6 +163,8 @@ type OutboxWorker struct {
 	store         OutboxStore
 	attachments   *storage.Store
 	senders       map[string]AccountSenderConfig
+	ownAddresses  map[string]bool // normalized addresses of all accounts
+	ownDomain     string
 	audit         *audit.Logger
 	mailDomain    string
 	outboxWakeCh  chan struct{}
@@ -182,19 +189,30 @@ func NewOutboxWorker(
 		logger = slog.Default()
 	}
 	senderMap := make(map[string]AccountSenderConfig, len(senders))
+	ownAddresses := make(map[string]bool)
 	for _, cfg := range senders {
 		senderMap[cfg.AccountID] = cfg
+		for _, addr := range append([]string{cfg.FromAddress, cfg.SMTPUsername}, cfg.OwnAddresses...) {
+			ownAddresses[normalizeAddress(addr)] = true
+		}
 	}
 	return &OutboxWorker{
 		store:         store,
 		attachments:   attachments,
 		senders:       senderMap,
+		ownAddresses:  ownAddresses,
 		audit:         auditLogger,
 		mailDomain:    mailDomain,
 		outboxWakeCh:  make(chan struct{}, 8),
 		imapJobWakeCh: imapJobWakeCh,
 		logger:        logger,
 	}
+}
+
+// WithOwnDomain sets the domain whose addresses are all our own.
+func (w *OutboxWorker) WithOwnDomain(domain string) *OutboxWorker {
+	w.ownDomain = domain
+	return w
 }
 
 // senderFor returns the SMTP sender configuration for a mail account.
@@ -274,6 +292,10 @@ func (w *OutboxWorker) composeAndQueueReply(ctx context.Context, p ComposeReplyP
 	if err != nil {
 		return sqlc.Email{}, fmt.Errorf("list thread emails: %w", err)
 	}
+	to, cc, err := selectRecipients(w.ReplyRecipients(thread, existingEmails), p.Recipients)
+	if err != nil {
+		return sqlc.Email{}, err
+	}
 
 	var (
 		parentID      *uuid.UUID
@@ -310,8 +332,8 @@ func (w *OutboxWorker) composeAndQueueReply(ctx context.Context, p ComposeReplyP
 		ReferencesIDs:     referencesIDs,
 		FromAddress:       sender.FromAddress,
 		FromName:          sender.FromName,
-		ToAddresses:       []sqlc.Address{{Name: thread.CustomerName, Email: thread.CustomerEmail}},
-		CCAddresses:       []sqlc.Address{},
+		ToAddresses:       to,
+		CCAddresses:       cc,
 		Subject:           subject,
 		SubjectNormalized: normSubject,
 		BodyText:          p.BodyText,
@@ -547,6 +569,11 @@ func (w *OutboxWorker) buildGoMailMessage(ctx context.Context, emailRec sqlc.Ema
 	for _, to := range emailRec.ToAddresses {
 		if err := m.AddTo(to.Email); err != nil {
 			return nil, fmt.Errorf("add to %q: %w", to.Email, err)
+		}
+	}
+	for _, cc := range emailRec.CCAddresses {
+		if err := m.AddCc(cc.Email); err != nil {
+			return nil, fmt.Errorf("add cc %q: %w", cc.Email, err)
 		}
 	}
 	m.Subject(emailRec.Subject)

@@ -66,6 +66,7 @@ MiniCRM is configured via environment variables:
 | `MINICRM_DISPLAY_TIMEZONE` | No | `UTC` | Initial IANA display timezone (e.g. `Europe/Amsterdam`) |
 | `MINICRM_INBOX_PAGE_SIZE` | No | `100` | Inbox page size, from 1 to 500 |
 | `MINICRM_MAIL_DOMAIN` | No | `minicrm.local` | Domain used when generating outbound `Message-ID` headers |
+| `MINICRM_OUR_EMAIL_DOMAIN` | No | — | Your own email domain, such as `example.com`. All addresses in it count as yours, so they are not offered as reply recipients. Subdomains are not included |
 | `MINICRM_COOKIE_SECURE` | No | `true` | Set `Secure` attribute and `__Host-` prefix on session cookies |
 | `MINICRM_APP_NAME` | No | `MiniCRM` | Per-instance application name used in page titles and `/manifest.webmanifest` |
 | `MINICRM_APP_SHORT_NAME` | No | `MINICRM_APP_NAME` | Per-instance short name used on home screens, navbar brand, and PWA manifest |
@@ -242,7 +243,7 @@ go run ./cmd/minicrm
    - Filter threads by workflow state (`new`, `in_progress`, `completed`, `spam`) and, for users with access to multiple accounts, by mail account.
    - Click any thread to view its chronological messages, download attachments, or reassign it to another team member.
 3. **Workflow Transitions & Replies (`/threads/{id}`)**:
-   - **`new -> in_progress`**: Click **Start Progress** or send a reply using the **Send Reply** form (sending the first reply automatically transitions a `new` thread to `in_progress`). Several files can be attached to one reply, by choosing them or dragging them onto the reply, and removed again before sending; the attachments can be 20 MB in total.
+   - **`new -> in_progress`**: Click **Start Progress** or send a reply using the **Send Reply** form (sending the first reply automatically transitions a `new` thread to `in_progress`). When several people take part in the thread, select who receives the reply; the default is everyone on the last customer email except your own addresses. Several files can be attached to one reply, by choosing them or dragging them onto the reply, and removed again before sending; the attachments can be 20 MB in total.
    - **`new -> spam`**: Click **Mark as Spam (Move to Junk)** to mark the thread as spam and move its messages to the IMAP `Junk` folder.
    - **`in_progress -> completed`**: Click **Complete Thread (Move to Archive)** to complete the thread and move its messages from `INBOX` to the IMAP `Archive` folder.
    - **Reopening Completed Threads**: When a customer replies to a `completed` thread, a new thread is created with a banner linking to the completed thread. Click **Reopen completed thread & merge this email into existing thread** to reopen the original thread (`completed -> in_progress`) and merge the new message into it.

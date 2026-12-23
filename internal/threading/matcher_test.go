@@ -287,3 +287,28 @@ func TestMatcherIsolatesThreadsPerAccount(t *testing.T) {
 		t.Fatalf("unexpected account IDs: %+v / %+v", support.Thread, sales.Thread)
 	}
 }
+
+func TestCreateThreadFromOutboundPrefersCustomerOverColleague(t *testing.T) {
+	store := newFakeThreadingStore()
+	auditLogger := audit.NewLogger(store, nil)
+	matcher := threading.NewMatcher(store, assignment.NewEngine(0.5, assignment.NewDefaultAssigneeResolver(store)), auditLogger)
+	for _, tc := range []struct {
+		recipients []string
+		want       string // empty when no thread may be created
+	}{
+		{[]string{"support@company.com", "wim@company.com", "gina@client.com"}, "gina@client.com"},
+		{[]string{"support@company.com", "wim@company.com", "pam@company.com"}, "wim@company.com"},
+		{[]string{"support@company.com"}, ""},
+	} {
+		msg := threading.OutboundMessageMetadata{
+			AccountID: "support", FromAddress: "support@company.com", Subject: "Offer", SentAt: time.Now().UTC(), OwnDomain: "company.com",
+		}
+		for _, r := range tc.recipients {
+			msg.Recipients = append(msg.Recipients, sqlc.Address{Email: r})
+		}
+		thread, ok, err := matcher.CreateThreadFromOutbound(context.Background(), msg)
+		if err != nil || ok != (tc.want != "") || thread.CustomerEmail != tc.want {
+			t.Fatalf("%v: got customer %q ok=%v err=%v, want %q", tc.recipients, thread.CustomerEmail, ok, err, tc.want)
+		}
+	}
+}

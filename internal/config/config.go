@@ -62,7 +62,9 @@ type Config struct {
 	DisplayTimezone    string `env:"MINICRM_DISPLAY_TIMEZONE" envDefault:"UTC"`
 	InboxPageSize      int    `env:"MINICRM_INBOX_PAGE_SIZE" envDefault:"100"`
 	MailDomain         string `env:"MINICRM_MAIL_DOMAIN" envDefault:"minicrm.local"`
-	CookieSecure       bool   `env:"MINICRM_COOKIE_SECURE" envDefault:"true"`
+	// OurEmailDomain is the domain whose addresses all belong to us, never to a customer (optional).
+	OurEmailDomain string `env:"MINICRM_OUR_EMAIL_DOMAIN"`
+	CookieSecure   bool   `env:"MINICRM_COOKIE_SECURE" envDefault:"true"`
 
 	// Per-instance PWA / application branding
 	AppName        string `env:"MINICRM_APP_NAME" envDefault:"MiniCRM"`
@@ -97,6 +99,7 @@ func Load() (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse config from env: %w", err)
 	}
+	cfg.OurEmailDomain = strings.ToLower(strings.TrimSpace(cfg.OurEmailDomain))
 	cfg.AppName = strings.TrimSpace(cfg.AppName)
 	cfg.AppShortName = strings.TrimSpace(cfg.AppShortName)
 	if cfg.AppShortName == "" {
@@ -142,6 +145,9 @@ func (c *Config) Validate() error {
 	}
 	if strings.TrimSpace(c.AppName) == "" {
 		return errors.New("MINICRM_APP_NAME must not be empty")
+	}
+	if strings.ContainsAny(c.OurEmailDomain, "@,; \t") {
+		return fmt.Errorf("invalid MINICRM_OUR_EMAIL_DOMAIN %q (want a single domain such as example.com)", c.OurEmailDomain)
 	}
 	if c.SessionLifetime <= 0 {
 		return errors.New("MINICRM_SESSION_LIFETIME must be positive")
