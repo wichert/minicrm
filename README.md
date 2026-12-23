@@ -242,7 +242,7 @@ go run ./cmd/minicrm
    - Filter threads by workflow state (`new`, `in_progress`, `completed`, `spam`) and, for users with access to multiple accounts, by mail account.
    - Click any thread to view its chronological messages, download attachments, or reassign it to another team member.
 3. **Workflow Transitions & Replies (`/threads/{id}`)**:
-   - **`new -> in_progress`**: Click **Start Progress** or send a reply using the **Send Reply** form (sending the first reply automatically transitions a `new` thread to `in_progress`).
+   - **`new -> in_progress`**: Click **Start Progress** or send a reply using the **Send Reply** form (sending the first reply automatically transitions a `new` thread to `in_progress`). Several files can be attached to one reply, in one or more steps, and removed again before sending; the attachments can be 20 MB in total.
    - **`new -> spam`**: Click **Mark as Spam (Move to Junk)** to mark the thread as spam and move its messages to the IMAP `Junk` folder.
    - **`in_progress -> completed`**: Click **Complete Thread (Move to Archive)** to complete the thread and move its messages from `INBOX` to the IMAP `Archive` folder.
    - **Reopening Completed Threads**: When a customer replies to a `completed` thread, a new thread is created with a banner linking to the completed thread. Click **Reopen completed thread & merge this email into existing thread** to reopen the original thread (`completed -> in_progress`) and merge the new message into it.

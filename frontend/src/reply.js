@@ -90,6 +90,11 @@ export function setupReplySheet() {
         if (!bodyField || !bodyField.value.trim()) {
           return;
         }
+        // An invalid form never fires submit, so latching here would leave the
+        // shortcut dead after the operator fixes the attachments.
+        if (!sendForm.reportValidity()) {
+          return;
+        }
         sending = true;
         sendBtn.click();
       }

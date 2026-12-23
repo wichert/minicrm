@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
@@ -1075,10 +1076,13 @@ func (s *Server) renderThreadDetail(w http.ResponseWriter, r *http.Request, user
 		s.renderError(w, r, http.StatusInternalServerError, "Thread unavailable", "We could not load the reply draft.")
 		return
 	}
-	if len(replyErrors) == 0 && !draft.Discarded {
+	// A rejected reply shows the text that was submitted. When the request could not be
+	// parsed there is no submitted text, so fall back to the saved draft.
+	_, replySubmitted := r.PostForm["body_text"]
+	if (len(replyErrors) == 0 || !replySubmitted) && !draft.Discarded {
 		replyDraft = draft.Body
 	}
-	if status != http.StatusOK && len(replyErrors) > 0 {
+	if status != http.StatusOK && len(replyErrors) > 0 && replySubmitted {
 		draft.Formatting = r.FormValue("body_formatting")
 		if submittedRevision, err := uuid.Parse(r.FormValue("draft_revision")); err == nil {
 			draft.Revision = submittedRevision
@@ -1117,6 +1121,7 @@ func (s *Server) renderThreadDetail(w http.ResponseWriter, r *http.Request, user
 		AccountFromAddress: s.accountFromAddress(thread.AccountID),
 		ReplyAllowed:       replyAllowed,
 		ReplyDraft:         replyDraft,
+		MaxAttachmentBytes: maxReplyAttachmentBytes,
 		DraftRevision:      draft.Revision.String(),
 		DraftFormatting:    draft.Formatting,
 		PreviousThreads:    history,
@@ -1336,6 +1341,52 @@ func (s *Server) HandleReopenMerge(w http.ResponseWriter, r *http.Request) {
 	redirectToThread(w, r, reopenedID)
 }
 
+const (
+	// maxReplyAttachmentBytes is the limit operators see for all attachments of one reply.
+	maxReplyAttachmentBytes = 20 << 20
+	// maxReplyRequestBytes bounds the whole request, leaving room for the message text and
+	// multipart headers so that attachments within the limit above are never rejected.
+	maxReplyRequestBytes = maxReplyAttachmentBytes + 1<<20
+	// replyUploadTimeout replaces the server-wide timeouts, which are too short to upload
+	// large attachments over a slow connection.
+	replyUploadTimeout = 5 * time.Minute
+)
+
+// readReplyAttachments reads every file uploaded with a reply. Instead of skipping a file it
+// returns a message for the operator, so a reply is never sent without a selected attachment.
+func readReplyAttachments(r *http.Request) (attachments []mail.OutgoingAttachmentInput, problem string) {
+	if r.MultipartForm == nil {
+		return nil, ""
+	}
+	files := r.MultipartForm.File["attachment"]
+	uploaded := make([]mail.OutgoingAttachmentInput, 0, len(files))
+	for _, fh := range files {
+		if fh.Size == 0 {
+			return nil, fmt.Sprintf("The attachment %q is empty, so the reply was not sent. Select your attachments again without it.", fh.Filename)
+		}
+		data, err := readUploadedFile(fh)
+		if err != nil {
+			return nil, fmt.Sprintf("The attachment %q could not be read, so the reply was not sent. Select your attachments again.", fh.Filename)
+		}
+		uploaded = append(uploaded, mail.OutgoingAttachmentInput{
+			Filename:    fh.Filename,
+			ContentType: fh.Header.Get("Content-Type"),
+			Data:        data,
+		})
+	}
+	return uploaded, ""
+}
+
+// readUploadedFile reads a whole uploaded file; its size is bounded by the request limit.
+func readUploadedFile(fh *multipart.FileHeader) ([]byte, error) {
+	f, err := fh.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(f)
+}
+
 // HandleReplyThread composes and queues an outbound reply via SMTP.
 func (s *Server) HandleReplyThread(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -1350,11 +1401,19 @@ func (s *Server) HandleReplyThread(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusNotFound, "Thread not found", "This conversation does not exist or you do not have access to its mail account.")
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 20<<20)
+	// Errors are ignored: a writer without deadline support simply keeps the server defaults.
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(time.Now().Add(replyUploadTimeout))
+	_ = rc.SetWriteDeadline(time.Now().Add(replyUploadTimeout + time.Minute))
+	r.Body = http.MaxBytesReader(w, r.Body, maxReplyRequestBytes)
 	// #nosec G120 -- request body is bounded via http.MaxBytesReader above
-	if err := r.ParseMultipartForm(16 << 20); err != nil && !errors.Is(err, http.ErrNotMultipart) {
-		// #nosec G120 -- request body is bounded via http.MaxBytesReader above
-		_ = r.ParseForm()
+	parseErr := r.ParseMultipartForm(16 << 20)
+	if errors.Is(parseErr, http.ErrNotMultipart) {
+		parseErr = nil
+	}
+	if r.MultipartForm != nil {
+		// net/http only cleans up the request it created, not the copies made by middleware.
+		defer func() { _ = r.MultipartForm.RemoveAll() }()
 	}
 	bodyText := strings.TrimSpace(r.FormValue("body_text"))
 
@@ -1373,25 +1432,25 @@ func (s *Server) HandleReplyThread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var uploaded []mail.OutgoingAttachmentInput
-	if r.MultipartForm != nil {
-		if files := r.MultipartForm.File["attachment"]; len(files) > 0 {
-			for _, fh := range files {
-				f, err := fh.Open()
-				if err != nil {
-					continue
-				}
-				data, err := io.ReadAll(io.LimitReader(f, 16<<20))
-				_ = f.Close()
-				if err == nil && len(data) > 0 {
-					uploaded = append(uploaded, mail.OutgoingAttachmentInput{
-						Filename:    fh.Filename,
-						ContentType: fh.Header.Get("Content-Type"),
-						Data:        data,
-					})
-				}
-			}
+	if parseErr != nil {
+		slog.WarnContext(ctx, "reply_upload_rejected", slog.String("thread_id", thread.ID.String()), slog.String("error", parseErr.Error()))
+		s.audit.LogDataAccess(ctx, "thread", thread.ID.String())
+		status, message := http.StatusBadRequest, "The reply could not be read, so it was not sent. Please try again."
+		var tooLarge *http.MaxBytesError
+		// A body cut off inside a part header surfaces as a malformed header instead.
+		if errors.As(parseErr, &tooLarge) || r.ContentLength > maxReplyRequestBytes {
+			status = http.StatusRequestEntityTooLarge
+			message = fmt.Sprintf("The attachments are too large, so the reply was not sent. They can be at most %s in total.", views.FormatFileSize(maxReplyAttachmentBytes))
 		}
+		s.renderThreadDetail(w, r, user, thread, status, nil, []string{message}, "")
+		return
+	}
+
+	uploaded, problem := readReplyAttachments(r)
+	if problem != "" {
+		s.audit.LogDataAccess(ctx, "thread", thread.ID.String())
+		s.renderThreadDetail(w, r, user, thread, http.StatusUnprocessableEntity, nil, []string{problem}, bodyText)
+		return
 	}
 
 	revision := uuid.Nil

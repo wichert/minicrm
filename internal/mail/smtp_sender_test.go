@@ -3,6 +3,7 @@ package mail_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"strings"
 	"testing"
 	"time"
@@ -157,6 +158,10 @@ func TestComposeReplySMTPSendAndIMAPSentAppend(t *testing.T) {
 			Filename:    "invoice.txt",
 			ContentType: "text/plain",
 			Data:        []byte("invoice #100"),
+		}, {
+			Filename:    "terms.txt",
+			ContentType: "text/plain",
+			Data:        []byte("payment terms"),
 		}},
 	})
 	if err != nil {
@@ -180,7 +185,11 @@ func TestComposeReplySMTPSendAndIMAPSentAppend(t *testing.T) {
 		t.Fatalf("expected In-Reply-To header in SMTP message, got: %v", smtpTransport.sentRaw)
 	}
 
-	for _, expected := range []string{"multipart/alternative", "text/plain", "text/html"} {
+	for _, expected := range []string{
+		"multipart/alternative", "text/plain", "text/html",
+		`filename="invoice.txt"`, base64.StdEncoding.EncodeToString([]byte("invoice #100")),
+		`filename="terms.txt"`, base64.StdEncoding.EncodeToString([]byte("payment terms")),
+	} {
 		if !strings.Contains(smtpTransport.sentRaw[0], expected) {
 			t.Fatalf("missing %s in SMTP MIME", expected)
 		}
@@ -191,6 +200,9 @@ func TestComposeReplySMTPSendAndIMAPSentAppend(t *testing.T) {
 	}
 	if len(imapSrv.appended["Sent"]) != 1 {
 		t.Fatalf("expected 1 message appended to IMAP Sent folder, got %d", len(imapSrv.appended["Sent"]))
+	}
+	if string(imapSrv.appended["Sent"][0]) != smtpTransport.sentRaw[0] {
+		t.Fatal("the Sent copy differs from the message delivered via SMTP")
 	}
 }
 

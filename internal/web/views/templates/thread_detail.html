@@ -293,12 +293,13 @@
         <div data-editor></div>
       </div>
     </div>
+    <ul class="reply-attachments" data-attachment-list aria-label="Selected attachments" hidden></ul>
     <div class="reply-footer">
       <button type="button" class="btn btn-secondary" data-save-draft>Save draft</button>
       <button type="button" class="btn btn-secondary" data-discard-draft>Discard draft</button>
       <span role="status" aria-live="polite" data-draft-status></span>
-      <label class="file-field" for="reply-attachment">Attachment (optional)
-        <input id="reply-attachment" type="file" name="attachment">
+      <label class="file-field" for="reply-attachment">Attachments (optional)
+        <input id="reply-attachment" type="file" name="attachment" multiple data-max-bytes="{{.MaxAttachmentBytes}}" data-max-label="{{formatSize .MaxAttachmentBytes}}">
       </label>
       <button type="submit" class="btn btn-primary">Send reply</button>
     </div>

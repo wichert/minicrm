@@ -61,10 +61,15 @@ func NewGoMailTransport(host string, port int, username, password, tlsMode strin
 	}
 }
 
+// smtpTimeout bounds a whole SMTP session, not just connecting, so it must leave time to
+// transmit a reply with the largest accepted attachments.
+const smtpTimeout = 2 * time.Minute
+
 // Send delivers msg through the configured SMTP server.
 func (t *GoMailTransport) Send(ctx context.Context, msg *gomail.Msg) error {
 	opts := []gomail.Option{
 		gomail.WithPort(t.port),
+		gomail.WithTimeout(smtpTimeout),
 		gomail.WithSMTPAuth(gomail.SMTPAuthPlain),
 		gomail.WithUsername(t.username),
 		gomail.WithPassword(t.password),

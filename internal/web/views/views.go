@@ -166,6 +166,8 @@ type ThreadDetailViewData struct {
 	AccountFromAddress string
 	ReplyAllowed       bool
 	ReplyDraft         string
+	// MaxAttachmentBytes is the limit for all attachments of one reply together.
+	MaxAttachmentBytes int64
 	DraftRevision      string
 	DraftFormatting    string
 	PreviousThreads    []ThreadSummaryItem

@@ -7,6 +7,7 @@
 
    The list swap itself is htmx's job (see inbox-refresh.js). */
 
+import { setupReplyAttachments } from "./attachments.js";
 import { setupDraftForms } from "./draft.js";
 import { currentBulkForm, setupBulkForm, setupLongPress } from "./selection.js";
 import { setupRowLinks, setupRowMenus } from "./rows.js";
@@ -35,6 +36,7 @@ document.addEventListener("DOMContentLoaded", () => {
   setupEmailFrames();
   setupMessageToggle();
   setupReplySheet();
+  setupReplyAttachments();
   setupRowLinks();
   setupRowMenus();
   const refresh = setupInboxAutoRefresh();
