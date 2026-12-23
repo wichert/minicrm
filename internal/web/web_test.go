@@ -2322,6 +2322,13 @@ func TestLayoutAccessibilityAndStaticAssets(t *testing.T) {
 
 func TestInboxDefaultsToOpenQueueAndShowsSnippets(t *testing.T) {
 	_, store, router, multiUser, _ := buildAccountTestServer(t)
+	// The age label counts calendar days in the display timezone, so a fixed number of
+	// hours would give a different label depending on the time of day.
+	loc, err := time.LoadLocation(store.settings.DisplayTimezone)
+	if err != nil {
+		t.Fatalf("LoadLocation: %v", err)
+	}
+	waitSince := time.Now().In(loc).AddDate(0, 0, -2)
 	for name, status := range map[string]sqlc.ThreadStatus{
 		"Open one": sqlc.ThreadStatusNew, "Done one": sqlc.ThreadStatusCompleted, "Junk one": sqlc.ThreadStatusSpam,
 	} {
@@ -2330,7 +2337,7 @@ func TestInboxDefaultsToOpenQueueAndShowsSnippets(t *testing.T) {
 			ID: id, AccountID: "support", SubjectDisplay: name, Status: status, AssigneeID: &multiUser.ID,
 			CustomerEmail: "a@client.com", LastMessageAt: time.Now().UTC(),
 			MessageCount: 3, LatestBodyText: "Latest   words\nhere", LatestDirection: "outbound",
-			OpenedAt: time.Now().UTC().Add(-50 * time.Hour), WaitSince: time.Now().UTC().Add(-50 * time.Hour),
+			OpenedAt: waitSince, WaitSince: waitSince,
 		}
 	}
 	rec := httptest.NewRecorder()
