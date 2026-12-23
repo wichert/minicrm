@@ -481,6 +481,7 @@ type IMAPSyncWorker struct {
 	batchSize       int
 	transitioner    ThreadTransitioner
 	ownAddresses    []string
+	ownDomain       string
 	now             func() time.Time
 	store           SyncStore
 	matcher         *threading.Matcher
@@ -536,6 +537,13 @@ func (w *IMAPSyncWorker) WithTransitioner(t ThreadTransitioner) *IMAPSyncWorker 
 // WithOwnAddresses lists the account's own addresses so they are never mistaken for the customer.
 func (w *IMAPSyncWorker) WithOwnAddresses(addrs ...string) *IMAPSyncWorker {
 	w.ownAddresses = addrs
+	return w
+}
+
+// WithOwnDomain sets the domain of our own addresses. A message to a customer and a colleague is
+// then filed under the customer.
+func (w *IMAPSyncWorker) WithOwnDomain(domain string) *IMAPSyncWorker {
+	w.ownDomain = domain
 	return w
 }
 
@@ -863,6 +871,7 @@ func (w *IMAPSyncWorker) outboundMetadata(parsed *ParsedEmail) threading.Outboun
 		BodyText:      parsed.BodyText,
 		SentAt:        parsed.SentAt,
 		OwnAddresses:  own,
+		OwnDomain:     w.ownDomain,
 	}
 }
 

@@ -66,7 +66,7 @@ Messages found in the `Sent` folder are linked with `Matcher.ResolveOutboundThre
 Several people can take part in one thread. The reply form lists every sender and recipient in the thread, except our own addresses, and the operator selects who receives the reply:
 
 - **Default**: the sender and the `To` and `Cc` recipients of the last customer email. Somebody who was in `Cc` there also gets the reply in `Cc`. Bounces and automatic replies do not count as customer email. If the thread has no customer email, the default is the thread's customer (`threads.customer_email`).
-- **Our own addresses** are the from address, IMAP username, SMTP username and `ADDRESS_ALIASES` of every configured mail account, plus the sender of any outbound email in the thread. The thread's customer can always be selected, even if it is one of these addresses.
+- **Our own addresses** are the from address, IMAP username, SMTP username of every configured mail account, all addresses in `MINICRM_OUR_EMAIL_DOMAIN`, and the sender of any outbound email in the thread. The thread's customer can always be selected, even if it is one of these addresses.
 - The server only accepts addresses from this list and requires at least one. The selection is not part of the saved draft: opening the thread again shows the default.
 - With a single possible recipient, the form shows the address without a choice.
 

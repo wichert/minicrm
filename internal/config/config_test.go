@@ -67,6 +67,24 @@ func TestLoadValidConfig(t *testing.T) {
 	}
 }
 
+func TestLoadOurEmailDomain(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("MINICRM_OUR_EMAIL_DOMAIN", " Example.COM ")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("expected valid config, got error: %v", err)
+	}
+	if cfg.OurEmailDomain != "example.com" {
+		t.Fatalf("got domain %q, want example.com", cfg.OurEmailDomain)
+	}
+	for _, value := range []string{"@example.com", "info@example.com", "example.com,example.org"} {
+		t.Setenv("MINICRM_OUR_EMAIL_DOMAIN", value)
+		if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "MINICRM_OUR_EMAIL_DOMAIN") {
+			t.Fatalf("%q: expected a domain error, got %v", value, err)
+		}
+	}
+}
+
 func TestLoadPublicPKCEClientWithoutSecret(t *testing.T) {
 	setRequiredEnv(t)
 	t.Setenv("MINICRM_OIDC_CLIENT_SECRET", "")
@@ -95,7 +113,6 @@ func TestLoadPublicPKCEClientRequiresSessionEncryptionKey(t *testing.T) {
 func TestLoadTwoAccounts(t *testing.T) {
 	setRequiredEnv(t)
 	setAccountEnv(t, 2, "sales")
-	t.Setenv("MINICRM_ACCOUNT_2_ADDRESS_ALIASES", "info@example.com,orders@example.com")
 
 	cfg, err := config.Load()
 	if err != nil {
@@ -103,9 +120,6 @@ func TestLoadTwoAccounts(t *testing.T) {
 	}
 	if len(cfg.Accounts) != 2 {
 		t.Fatalf("got %d accounts, want 2", len(cfg.Accounts))
-	}
-	if len(cfg.Accounts[0].AddressAliases) != 0 || strings.Join(cfg.Accounts[1].AddressAliases, " ") != "info@example.com orders@example.com" {
-		t.Fatalf("unexpected address aliases: %+v", cfg.Accounts)
 	}
 	if cfg.Accounts[0].ID != "support" || cfg.Accounts[1].ID != "sales" {
 		t.Fatalf("unexpected accounts: %+v", cfg.Accounts)

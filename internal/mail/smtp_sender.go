@@ -164,6 +164,7 @@ type OutboxWorker struct {
 	attachments   *storage.Store
 	senders       map[string]AccountSenderConfig
 	ownAddresses  map[string]bool // normalized addresses of all accounts
+	ownDomain     string
 	audit         *audit.Logger
 	mailDomain    string
 	outboxWakeCh  chan struct{}
@@ -206,6 +207,12 @@ func NewOutboxWorker(
 		imapJobWakeCh: imapJobWakeCh,
 		logger:        logger,
 	}
+}
+
+// WithOwnDomain sets the domain whose addresses are all our own.
+func (w *OutboxWorker) WithOwnDomain(domain string) *OutboxWorker {
+	w.ownDomain = domain
+	return w
 }
 
 // senderFor returns the SMTP sender configuration for a mail account.

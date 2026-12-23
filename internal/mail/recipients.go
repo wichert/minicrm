@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/wichert/minicrm/internal/db/sqlc"
+	"github.com/wichert/minicrm/internal/threading"
 )
 
 // ReplyRecipient is an address a reply to a thread can be sent to.
@@ -24,17 +25,16 @@ type ReplyRecipient struct {
 // conversation except our own addresses. The defaults come first; they are the sender and the
 // recipients of the last customer email, or the thread's customer when there is no such email.
 func (w *OutboxWorker) ReplyRecipients(thread sqlc.Thread, emails []sqlc.Email) []ReplyRecipient {
-	own := make(map[string]bool)
-	if w != nil {
-		for addr := range w.ownAddresses {
-			own[addr] = true
-		}
-	}
 	// Mail we sent from another client may use an alias that is not configured as an account address.
+	aliases := make(map[string]bool)
 	for _, e := range emails {
 		if e.Direction == "outbound" {
-			own[normalizeAddress(e.FromAddress)] = true
+			aliases[normalizeAddress(e.FromAddress)] = true
 		}
+	}
+	isOwn := func(addr string) bool {
+		addr = normalizeAddress(addr)
+		return aliases[addr] || (w != nil && (w.ownAddresses[addr] || threading.InDomain(addr, w.ownDomain)))
 	}
 
 	var out []ReplyRecipient
@@ -56,7 +56,7 @@ func (w *OutboxWorker) ReplyRecipients(thread sqlc.Thread, emails []sqlc.Email) 
 	}
 	addOthers := func(addrs []sqlc.Address, cc, isDefault bool) {
 		for _, a := range addrs {
-			if !own[normalizeAddress(a.Email)] {
+			if !isOwn(a.Email) {
 				add(a, cc, isDefault)
 			}
 		}
@@ -65,12 +65,12 @@ func (w *OutboxWorker) ReplyRecipients(thread sqlc.Thread, emails []sqlc.Email) 
 		return []sqlc.Address{{Name: e.FromName, Email: e.FromAddress}}
 	}
 
-	if last := lastCustomerEmail(emails, own); last != nil {
+	if last := lastCustomerEmail(emails, isOwn); last != nil {
 		addOthers(sender(*last), false, true)
 		addOthers(last.ToAddresses, false, true)
 		addOthers(last.CCAddresses, true, true)
 	}
-	// The thread's customer can always be selected, even when it is one of our other accounts.
+	// The thread's customer can always be selected, even when it is one of our own addresses.
 	add(sqlc.Address{Name: thread.CustomerName, Email: thread.CustomerEmail}, false, len(out) == 0)
 	for _, e := range slices.Backward(emails) {
 		addOthers(sender(e), false, false)
@@ -82,11 +82,11 @@ func (w *OutboxWorker) ReplyRecipients(thread sqlc.Thread, emails []sqlc.Email) 
 
 // lastCustomerEmail returns the newest inbound email written by a customer, or nil. Bounces and
 // auto-replies do not count: the reply would go to a mail system instead of to the customer.
-func lastCustomerEmail(emails []sqlc.Email, own map[string]bool) *sqlc.Email {
+func lastCustomerEmail(emails []sqlc.Email, isOwn func(string) bool) *sqlc.Email {
 	var last *sqlc.Email
 	var lastAt time.Time
 	for i, e := range emails {
-		if e.Direction != "inbound" || own[normalizeAddress(e.FromAddress)] || isAutomatedEmail(e) {
+		if e.Direction != "inbound" || isOwn(e.FromAddress) || isAutomatedEmail(e) {
 			continue
 		}
 		// The sender controls sent_at; a date in the future must not keep an email the newest forever.

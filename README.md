@@ -66,6 +66,7 @@ MiniCRM is configured via environment variables:
 | `MINICRM_DISPLAY_TIMEZONE` | No | `UTC` | Initial IANA display timezone (e.g. `Europe/Amsterdam`) |
 | `MINICRM_INBOX_PAGE_SIZE` | No | `100` | Inbox page size, from 1 to 500 |
 | `MINICRM_MAIL_DOMAIN` | No | `minicrm.local` | Domain used when generating outbound `Message-ID` headers |
+| `MINICRM_OUR_EMAIL_DOMAIN` | No | — | Your own email domain, such as `example.com`. All addresses in it count as yours, so they are not offered as reply recipients. Subdomains are not included |
 | `MINICRM_COOKIE_SECURE` | No | `true` | Set `Secure` attribute and `__Host-` prefix on session cookies |
 | `MINICRM_APP_NAME` | No | `MiniCRM` | Per-instance application name used in page titles and `/manifest.webmanifest` |
 | `MINICRM_APP_SHORT_NAME` | No | `MINICRM_APP_NAME` | Per-instance short name used on home screens, navbar brand, and PWA manifest |
@@ -92,7 +93,6 @@ MiniCRM is configured via environment variables:
 | `MINICRM_ACCOUNT_<N>_SMTP_FROM_ADDRESS` | **Yes** | — | Sender email address for outbound replies |
 | `MINICRM_ACCOUNT_<N>_SMTP_FROM_NAME` | No | `MiniCRM Support` | Sender display name for outbound replies |
 | `MINICRM_ACCOUNT_<N>_SMTP_TLS_MODE` | No | `starttls` | SMTP TLS mode: `starttls`, `implicit`, or `none` |
-| `MINICRM_ACCOUNT_<N>_ADDRESS_ALIASES` | No | — | Comma-separated further addresses that deliver to this mailbox, such as `info@example.com`. They count as your own, so they are not offered as reply recipients |
 
 > **Mail server requirement:** MiniCRM also reads each account's `Sent` folder (after `INBOX`) so replies sent from other mail clients appear in the thread. MiniCRM's own replies are de-duplicated by `Message-ID`, so the SMTP server must preserve the `Message-ID` MiniCRM sets, and any copy stored in `Sent` must carry the same one. See [`docs/imap.md`](./docs/imap.md).
 | `MINICRM_OIDC_ISSUER_URL` | **Yes** | — | OIDC issuer URL (must serve `.well-known/openid-configuration`). For Kanidm this is `https://<host>/oauth2/openid/<client>` |

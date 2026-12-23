@@ -102,6 +102,38 @@ func TestReplyRecipients(t *testing.T) {
 	}
 }
 
+func TestReplyRecipientsOwnDomain(t *testing.T) {
+	worker := newRecipientWorker(t, nil, nil).WithOwnDomain("company.com")
+	for _, tc := range []struct {
+		name     string
+		customer string
+		emails   []sqlc.Email
+		want     string // "*" marks a default
+	}{
+		{"colleagues and aliases are ours", "ann@client.com",
+			[]sqlc.Email{
+				{Direction: "inbound", FromAddress: "ann@client.com", ToAddresses: addrs("Info@Company.com", "bob@client.com"), CCAddresses: addrs("wim@company.com", "eve@mail.company.com", "fay@notcompany.com")},
+				{Direction: "inbound", FromAddress: "wim@company.com", ToAddresses: addrs("support@company.com")},
+			}, "ann@client.com* bob@client.com* eve@mail.company.com* fay@notcompany.com*"},
+		{"a colleague who opened the thread still gets the reply", "wim@company.com",
+			[]sqlc.Email{{Direction: "inbound", FromAddress: "wim@company.com", ToAddresses: addrs("support@company.com")}}, "wim@company.com*"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []string
+			for _, r := range worker.ReplyRecipients(sqlc.Thread{AccountID: "support", CustomerEmail: tc.customer}, tc.emails) {
+				s := r.Email
+				if r.Default {
+					s += "*"
+				}
+				got = append(got, s)
+			}
+			if strings.Join(got, " ") != tc.want {
+				t.Fatalf("got  %v\nwant %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestComposeReplyRecipientSelection(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
