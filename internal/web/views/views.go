@@ -125,6 +125,50 @@ type EmailItemView struct {
 	Attachments     []sqlc.Attachment
 	HasRemoteImages bool
 	IsLatest        bool
+	// Delivery is set for replies that the mail server has not accepted.
+	Delivery *DeliveryView
+}
+
+// DeliveryView describes why an outbound reply has not been delivered.
+type DeliveryView struct {
+	Label      string
+	BadgeClass string
+	// Detail explains the problem; it is empty while a new reply is simply waiting to be sent.
+	Detail string
+	// Failed is set when MiniCRM will not try again by itself.
+	Failed   bool
+	CanRetry bool
+}
+
+// NewDeliveryView describes the outbox state of an undelivered reply on a thread with the given
+// status. It never uses OutboxEmail.LastError, which is not safe to show to operators.
+func NewDeliveryView(o sqlc.OutboxEmail, threadStatus sqlc.ThreadStatus, now time.Time) *DeliveryView {
+	reason := ""
+	if o.FailureReason != nil {
+		reason = *o.FailureReason + " "
+	}
+	canRetry := threadStatus != sqlc.ThreadStatusSpam
+	switch {
+	case o.Status == "sent":
+		return nil
+	case o.Status == "failed":
+		return &DeliveryView{
+			Label: "Not delivered", BadgeClass: "badge badge-delivery-failed", Failed: true, CanRetry: canRetry,
+			Detail: reason + "MiniCRM has stopped trying to send this reply.",
+		}
+	case o.Interrupted(now):
+		return &DeliveryView{
+			Label: "Delivery unknown", BadgeClass: "badge badge-delivery-failed", Failed: true, CanRetry: canRetry,
+			Detail: "MiniCRM was interrupted while sending this reply, so it may or may not have arrived. Trying again can deliver it twice.",
+		}
+	case reason != "":
+		return &DeliveryView{
+			Label: "Delivery delayed", BadgeClass: "badge badge-delivery-delayed",
+			Detail: reason + "This reply has not been delivered yet; MiniCRM keeps trying.",
+		}
+	default:
+		return &DeliveryView{Label: "Sending", BadgeClass: "badge badge-delivery-sending"}
+	}
 }
 
 // EventItemView holds a formatted thread audit event sentence.
@@ -524,6 +568,13 @@ func FormatThreadEventSummary(ev sqlc.ThreadEvent, actorName string, userNames m
 		}
 	case "reply_sent":
 		return fmt.Sprintf("%s sent a reply.", actorName)
+	case "reply_delivery_failed":
+		if reason, _ := newValues["reason"].(string); reason != "" {
+			return "A reply could not be delivered. " + reason
+		}
+		return "A reply could not be delivered."
+	case "reply_delivery_retried":
+		return fmt.Sprintf("%s tried an undelivered reply again.", actorName)
 	case "reply_sent_external":
 		return "A reply was sent from another mail client."
 	case "reply_received":

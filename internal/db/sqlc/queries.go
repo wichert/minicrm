@@ -955,24 +955,31 @@ func (q *Queries) FailIMAPJob(ctx context.Context, jobID uuid.UUID, attempts, ma
 	return err
 }
 
+const outboxColumns = `id, email_id, sender_user_id, status, attempts, next_run_at, last_error, failure_reason, enqueued_at`
+
+func scanOutboxEmail(row pgx.Row) (OutboxEmail, error) {
+	var o OutboxEmail
+	err := row.Scan(
+		&o.ID, &o.EmailID, &o.SenderUserID, &o.Status, &o.Attempts, &o.NextRunAt, &o.LastError, &o.FailureReason, &o.EnqueuedAt,
+	)
+	return o, err
+}
+
 // EnqueueOutboxEmail queues an outbound email for SMTP delivery.
 func (q *Queries) EnqueueOutboxEmail(ctx context.Context, emailID, senderUserID uuid.UUID) (OutboxEmail, error) {
 	const query = `
 		INSERT INTO outbox_emails (email_id, sender_user_id, status)
 		VALUES ($1, $2, 'pending')
-		RETURNING id, email_id, sender_user_id, status, attempts, next_run_at, last_error, enqueued_at`
-	var o OutboxEmail
-	err := q.db.QueryRow(ctx, query, emailID, senderUserID).Scan(
-		&o.ID, &o.EmailID, &o.SenderUserID, &o.Status, &o.Attempts, &o.NextRunAt, &o.LastError, &o.EnqueuedAt,
-	)
-	return o, err
+		RETURNING ` + outboxColumns
+	return scanOutboxEmail(q.db.QueryRow(ctx, query, emailID, senderUserID))
 }
 
 // ClaimNextOutboxEmail claims the next pending outbox email using FOR UPDATE SKIP LOCKED.
+// An email that is still being sent after 15 minutes counts as interrupted.
 func (q *Queries) ClaimNextOutboxEmail(ctx context.Context) (OutboxEmail, error) {
 	const query = `
 		UPDATE outbox_emails
-		SET status = 'sending', attempts = attempts + 1
+		SET status = 'sending', attempts = attempts + 1, next_run_at = now() + interval '15 minutes'
 		WHERE id = (
 			SELECT id FROM outbox_emails
 			WHERE status = 'pending' AND next_run_at <= now()
@@ -980,28 +987,60 @@ func (q *Queries) ClaimNextOutboxEmail(ctx context.Context) (OutboxEmail, error)
 			FOR UPDATE SKIP LOCKED
 			LIMIT 1
 		)
-		RETURNING id, email_id, sender_user_id, status, attempts, next_run_at, last_error, enqueued_at`
-	var o OutboxEmail
-	err := q.db.QueryRow(ctx, query).Scan(
-		&o.ID, &o.EmailID, &o.SenderUserID, &o.Status, &o.Attempts, &o.NextRunAt, &o.LastError, &o.EnqueuedAt,
-	)
-	return o, err
+		RETURNING ` + outboxColumns
+	return scanOutboxEmail(q.db.QueryRow(ctx, query))
 }
 
 // CompleteOutboxEmail marks an outbox email as sent.
 func (q *Queries) CompleteOutboxEmail(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, `UPDATE outbox_emails SET status = 'sent', last_error = NULL WHERE id = $1`, id)
+	_, err := q.db.Exec(ctx, `UPDATE outbox_emails SET status = 'sent', last_error = NULL, failure_reason = NULL WHERE id = $1`, id)
 	return err
 }
 
-// FailOutboxEmail reschedules or fails an outbox email.
-func (q *Queries) FailOutboxEmail(ctx context.Context, id uuid.UUID, attempts int, errMsg string, nextRun time.Time) error {
+// FailOutboxEmail records a failed delivery attempt. The email is tried again at nextRun, or
+// never again when final is set. errMsg is the raw error; reason is shown to operators.
+func (q *Queries) FailOutboxEmail(ctx context.Context, id uuid.UUID, final bool, errMsg, reason string, nextRun time.Time) error {
 	status := "pending"
-	if attempts >= 10 {
+	if final {
 		status = "failed"
 	}
-	_, err := q.db.Exec(ctx, `UPDATE outbox_emails SET status = $2, last_error = $3, next_run_at = $4 WHERE id = $1`, id, status, errMsg, nextRun)
+	_, err := q.db.Exec(ctx, `UPDATE outbox_emails SET status = $2, last_error = $3, failure_reason = $4, next_run_at = $5 WHERE id = $1`, id, status, errMsg, reason, nextRun)
 	return err
+}
+
+// RetryOutboxEmail queues a failed or interrupted email again with a fresh set of attempts. It
+// returns pgx.ErrNoRows when the email is in any other state, so a repeated request is harmless.
+func (q *Queries) RetryOutboxEmail(ctx context.Context, emailID uuid.UUID) (OutboxEmail, error) {
+	const query = `
+		UPDATE outbox_emails
+		SET status = 'pending', attempts = 0, next_run_at = now(), last_error = NULL, failure_reason = NULL
+		WHERE email_id = $1 AND (status = 'failed' OR (status = 'sending' AND next_run_at < now()))
+		RETURNING ` + outboxColumns
+	return scanOutboxEmail(q.db.QueryRow(ctx, query, emailID))
+}
+
+// ListUndeliveredByThread returns the outbox state of every outbound email in a thread that the
+// mail server has not accepted.
+func (q *Queries) ListUndeliveredByThread(ctx context.Context, threadID uuid.UUID) ([]OutboxEmail, error) {
+	const query = `
+		SELECT ` + outboxColumns + `
+		FROM outbox_emails
+		WHERE status <> 'sent' AND email_id IN (SELECT id FROM emails WHERE thread_id = $1)
+		ORDER BY enqueued_at, id`
+	rows, err := q.db.Query(ctx, query, threadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []OutboxEmail
+	for rows.Next() {
+		o, err := scanOutboxEmail(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
 }
 
 func scanEmail(row pgx.Row) (Email, error) {

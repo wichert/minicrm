@@ -168,11 +168,24 @@ type OutboxEmail struct {
 	ID           uuid.UUID `json:"id"`
 	EmailID      uuid.UUID `json:"email_id"`
 	SenderUserID uuid.UUID `json:"sender_user_id"`
-	Status       string    `json:"status"`
+	Status       string    `json:"status"` // "pending", "sending", "sent", "failed"
 	Attempts     int       `json:"attempts"`
-	NextRunAt    time.Time `json:"next_run_at"`
-	LastError    *string   `json:"last_error,omitempty"`
-	EnqueuedAt   time.Time `json:"enqueued_at"`
+	// NextRunAt is when a pending email is due. For a sending email it is the time after which
+	// the attempt counts as interrupted (see OutboxEmail.Interrupted).
+	NextRunAt time.Time `json:"next_run_at"`
+	// LastError is the raw transport error. It can contain server names, logins and text chosen
+	// by a remote server, so it must never be shown to operators; use FailureReason instead.
+	LastError *string `json:"last_error,omitempty"`
+	// FailureReason explains the last failed attempt in words that are safe to show to operators.
+	FailureReason *string   `json:"failure_reason,omitempty"`
+	EnqueuedAt    time.Time `json:"enqueued_at"`
+}
+
+// Interrupted reports whether the worker stopped during an attempt, for example because MiniCRM
+// was restarted. The server may or may not have accepted the message, so it is not resent
+// automatically.
+func (o OutboxEmail) Interrupted(now time.Time) bool {
+	return o.Status == "sending" && now.After(o.NextRunAt)
 }
 
 // ThreadEvent records an immutable audit event on a thread.

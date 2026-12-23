@@ -61,6 +61,7 @@ type HandlerStore interface {
 	SaveReplyDraft(ctx context.Context, threadID uuid.UUID, expected uuid.UUID, body, formatting, session string, discard bool, actor *uuid.UUID) (sqlc.ReplyDraft, error)
 	ListEmailsByThread(ctx context.Context, threadID uuid.UUID) ([]sqlc.Email, error)
 	GetEmailByID(ctx context.Context, id uuid.UUID) (sqlc.Email, error)
+	ListUndeliveredByThread(ctx context.Context, threadID uuid.UUID) ([]sqlc.OutboxEmail, error)
 	ListAttachmentsByEmail(ctx context.Context, emailID uuid.UUID) ([]sqlc.Attachment, error)
 	GetAttachmentByID(ctx context.Context, id uuid.UUID) (sqlc.Attachment, error)
 	ListThreadEvents(ctx context.Context, threadID uuid.UUID) ([]sqlc.ThreadEvent, error)
@@ -967,8 +968,18 @@ func (s *Server) renderThreadDetail(w http.ResponseWriter, r *http.Request, user
 		s.renderError(w, r, http.StatusInternalServerError, "Thread unavailable", "We could not load this conversation's messages.")
 		return
 	}
+	undelivered, err := s.store.ListUndeliveredByThread(ctx, thread.ID)
+	if err != nil {
+		// Without this the page would present undelivered replies as sent.
+		s.renderError(w, r, http.StatusInternalServerError, "Thread unavailable", "We could not load the delivery status of this conversation's replies.")
+		return
+	}
 	displayTZ := s.currentDisplayTimezone(ctx)
 	now := time.Now().UTC()
+	deliveries := make(map[uuid.UUID]*views.DeliveryView, len(undelivered))
+	for _, o := range undelivered {
+		deliveries[o.EmailID] = views.NewDeliveryView(o, thread.Status, now)
+	}
 	emailViews := make([]views.EmailItemView, 0, len(emails))
 	for i, em := range emails {
 		atts, _ := s.store.ListAttachmentsByEmail(ctx, em.ID)
@@ -981,6 +992,7 @@ func (s *Server) renderThreadDetail(w http.ResponseWriter, r *http.Request, user
 			Attachments:     listedAtts,
 			HasRemoteImages: len(blockedImageURLs(em.BodyHTMLSanitized)) > 0,
 			IsLatest:        i == len(emails)-1,
+			Delivery:        deliveries[em.ID],
 		})
 	}
 
@@ -1508,6 +1520,33 @@ func (s *Server) HandleViewAttachment(w http.ResponseWriter, r *http.Request) {
 		SetAttachmentDownloadHeaders(w, att.Filename, att.ContentType)
 	}
 	_, _ = io.Copy(w, f)
+}
+
+// HandleRetryDelivery queues an undelivered reply for sending again.
+func (s *Server) HandleRetryDelivery(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	user, _ := auth.UserFromContext(ctx)
+	emailID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.renderError(w, r, http.StatusBadRequest, "Invalid message", "That message link is not valid.")
+		return
+	}
+	emailRec, err := s.store.GetEmailByID(ctx, emailID)
+	if err != nil || !user.HasAccountAccess(emailRec.AccountID) {
+		s.renderError(w, r, http.StatusNotFound, "Message not found", "This message does not exist or you do not have access to its mail account.")
+		return
+	}
+	switch err := s.outbox.RetryDelivery(ctx, emailRec.ID, user.ID); {
+	case errors.Is(err, mail.ErrDeliveryNotRetryable):
+		s.setFlash(r, flashKindError, "This reply cannot be sent again now. Check its delivery status below.")
+	case err != nil:
+		slog.ErrorContext(ctx, "retry_delivery_failed", slog.String("email_id", emailRec.ID.String()), slog.String("error", err.Error()))
+		s.renderError(w, r, http.StatusInternalServerError, "Retry failed", "The reply could not be queued again. Please try again.")
+		return
+	default:
+		s.setFlash(r, flashKindSuccess, "Reply queued for delivery again.")
+	}
+	redirectToThread(w, r, emailRec.ThreadID)
 }
 
 // HandleDownloadAttachment streams an attachment file from local disk with hardened download headers.

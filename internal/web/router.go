@@ -75,6 +75,7 @@ func NewRouter(srv *Server, authSvc *auth.Service, sessions *scs.SessionManager)
 
 		authed.Get("/emails/{id}/body", srv.HandleIsolatedEmailBody)
 		authed.Get("/emails/{id}/images/{index}", srv.HandleRemoteImage)
+		authed.Post("/emails/{id}/retry-delivery", srv.HandleRetryDelivery)
 		authed.Get("/attachments/{id}/view", srv.HandleViewAttachment)
 		authed.Get("/attachments/{id}/download", srv.HandleDownloadAttachment)
 
