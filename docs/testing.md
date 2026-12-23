@@ -45,7 +45,7 @@ Every internal package has its own `-race`-enabled test suite:
 | `internal/assignment` | `engine_test.go` | Chain-of-responsibility resolver evaluation and `DefaultAssigneeResolver` fallback. |
 | `internal/threading` | `matcher_test.go` | Subject normalization (`Re:`, `Fwd:`, `AW:`), `In-Reply-To`/`References` matching, subject+sender fallback, and `reopens_thread_id` creation when replying to a `completed` thread. |
 | `internal/workflow` | `service_test.go` | Valid (`new -> in_progress -> completed`, `new -> spam`) and invalid state transitions, `move_to_archive` / `move_to_junk` job queueing, and transactional `ReopenAndMerge`. |
-| `internal/mail` | `mime_parser_test.go`, `imap_workers_test.go`, `smtp_sender_test.go` | Multipart MIME parsing, `bluemonday` HTML sanitization, `INBOX` UID sync, moving completed emails to `Archive`, verifying external deletion from `Archive` does not break MiniCRM or `ReopenAndMerge`, and outbound SMTP + `Sent` `APPEND`. |
+| `internal/mail` | `mime_parser_test.go`, `imap_workers_test.go`, `smtp_sender_test.go`, `delivery_test.go` | Multipart MIME parsing, `bluemonday` HTML sanitization, `INBOX` UID sync, moving completed emails to `Archive`, verifying external deletion from `Archive` does not break MiniCRM or `ReopenAndMerge`, outbound SMTP + `Sent` `APPEND`, and classification and retries of failed deliveries against a fake SMTP server. |
 | `internal/web` | `web_test.go` | `Content-Security-Policy` and all HTTP security headers on main routes and `/emails/{id}/body`, sandboxed `<iframe>` without `credentialless`, `display_timezone` rendering, and Reopen & Merge banner rendering. |
 
 Run all package tests with:

@@ -499,6 +499,10 @@ func (m *e2eMemStore) ListEmailsByThread(_ context.Context, _ uuid.UUID) ([]sqlc
 	return nil, nil
 }
 
+func (m *e2eMemStore) ListUndeliveredByThread(_ context.Context, _ uuid.UUID) ([]sqlc.OutboxEmail, error) {
+	return nil, nil
+}
+
 func (m *e2eMemStore) GetEmailByID(_ context.Context, _ uuid.UUID) (sqlc.Email, error) {
 	return sqlc.Email{}, pgx.ErrNoRows
 }

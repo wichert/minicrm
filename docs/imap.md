@@ -135,6 +135,13 @@ Implemented in `internal/mail/smtp_sender.go`.
 2. **SMTP Delivery & IMAP `APPEND` (`ProcessPending`)**:
    - Claims the next pending `outbox_emails` row using `FOR UPDATE SKIP LOCKED`.
    - Serializes the complete RFC 5322 MIME message (headers, body, and attachments) into a byte buffer using `wneessen/go-mail`.
-   - Sends the message via the configured SMTP server (`AUTH PLAIN`).
-   - Marks `outbox_emails.status = 'sent'`.
+   - Sends the message via the configured SMTP server (`AUTH PLAIN`). Delivery is all-or-nothing: if the server refuses one recipient, nobody receives the reply. Delivering to the others and retrying later would send them duplicates.
+   - Marks `outbox_emails.status = 'sent'`. Once the server has accepted the message, later errors (closing the session, database, `Sent` copy) are only logged and never cause a second delivery.
    - Saves the exact serialized RFC 5322 bytes to the local blob store and enqueues an `append_to_sent` job in `imap_jobs` so `IMAPActionWorker` appends the identical message to the IMAP `Sent` folder.
+3. **Failed Deliveries (`internal/mail/delivery.go`)**:
+   - A `5xx` answer to `MAIL FROM`, `RCPT TO` or the message itself, and an invalid stored recipient address, fail at once: another attempt would get the same answer.
+   - Everything else (`4xx` answers, connection and login problems) is retried with exponential backoff, at most 10 attempts in about 13 minutes. A refused login is retried because it affects the whole account and is repaired by an administrator, not by the operator.
+   - `outbox_emails.last_error` keeps the raw error for administrators. `failure_reason` is composed by MiniCRM and is the only text shown to operators: it names refused addresses (only recipients of that reply) and the SMTP status code, but never server names, logins or text sent by the server.
+   - Giving up records `reply_delivery_failed` in `thread_events`.
+   - The thread page marks each reply that is not `sent`: **Sending**, **Delivery delayed** (will be retried), **Not delivered** (given up), or **Delivery unknown**. The last one means that an attempt did not finish within 15 minutes, usually because MiniCRM was stopped while sending. It is not resent automatically, because the server may have accepted the message.
+   - **Try again** (`POST /emails/{id}/retry-delivery`) queues a reply that is not delivered or unknown again with 10 new attempts and records `reply_delivery_retried`. It keeps the same `Message-ID` and recipients. It is also available on `completed` threads, because a failure can become known after the thread was completed; the thread status does not change. It is not available on `spam` threads.

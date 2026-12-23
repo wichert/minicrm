@@ -48,7 +48,8 @@ func (m *memCRMStore) ListAttachmentsByEmail(_ context.Context, emailID uuid.UUI
 
 type memOutboxStore struct {
 	*memCRMStore
-	outbox []sqlc.OutboxEmail
+	outbox      []sqlc.OutboxEmail
+	completeErr error
 }
 
 func (s *memOutboxStore) EnqueueOutboxEmail(_ context.Context, emailID, senderUserID uuid.UUID) (sqlc.OutboxEmail, error) {
@@ -65,7 +66,7 @@ func (s *memOutboxStore) EnqueueOutboxEmail(_ context.Context, emailID, senderUs
 
 func (s *memOutboxStore) ClaimNextOutboxEmail(_ context.Context) (sqlc.OutboxEmail, error) {
 	for i := range s.outbox {
-		if s.outbox[i].Status == "pending" {
+		if s.outbox[i].Status == "pending" && !s.outbox[i].NextRunAt.After(time.Now()) {
 			s.outbox[i].Status = "sending"
 			s.outbox[i].Attempts++
 			return s.outbox[i], nil
@@ -80,17 +81,36 @@ func (s *memOutboxStore) CompleteOutboxEmail(_ context.Context, id uuid.UUID) er
 			s.outbox[i].Status = "sent"
 		}
 	}
-	return nil
+	return s.completeErr
 }
 
-func (s *memOutboxStore) FailOutboxEmail(_ context.Context, id uuid.UUID, _ int, errMsg string, _ time.Time) error {
+func (s *memOutboxStore) FailOutboxEmail(ctx context.Context, id uuid.UUID, final bool, errMsg, reason string, nextRun time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	for i := range s.outbox {
 		if s.outbox[i].ID == id {
-			s.outbox[i].Status = "failed"
+			s.outbox[i].Status = "pending"
+			if final {
+				s.outbox[i].Status = "failed"
+			}
 			s.outbox[i].LastError = &errMsg
+			s.outbox[i].FailureReason = &reason
+			s.outbox[i].NextRunAt = nextRun
 		}
 	}
 	return nil
+}
+
+func (s *memOutboxStore) RetryOutboxEmail(_ context.Context, emailID uuid.UUID) (sqlc.OutboxEmail, error) {
+	for i, o := range s.outbox {
+		if o.EmailID == emailID && (o.Status == "failed" || o.Interrupted(time.Now())) {
+			s.outbox[i].Status, s.outbox[i].Attempts, s.outbox[i].NextRunAt = "pending", 0, time.Time{}
+			s.outbox[i].LastError, s.outbox[i].FailureReason = nil, nil
+			return s.outbox[i], nil
+		}
+	}
+	return sqlc.OutboxEmail{}, pgx.ErrNoRows
 }
 
 func TestComposeReplySMTPSendAndIMAPSentAppend(t *testing.T) {

@@ -175,9 +175,10 @@
   {{if gt (len .Emails) 1}}<button type="button" class="btn btn-ghost btn-small" data-toggle-messages aria-pressed="false">Expand all</button>{{end}}
 </div>
 {{range .Emails}}
-<details class="card message message-{{directionClass .Email.Direction}}"{{if .IsLatest}} open{{end}}>
+<details class="card message message-{{directionClass .Email.Direction}}"{{if or .IsLatest (and .Delivery .Delivery.Failed)}} open{{end}}>
   <summary class="message-header">
     <span class="{{directionBadge .Email.Direction}}">{{directionLabel .Email.Direction}}</span>
+    {{with .Delivery}}<span class="{{.BadgeClass}}">{{.Label}}</span>{{end}}
     <span class="message-from"><strong>{{if .Email.FromName}}{{.Email.FromName}}{{else}}{{.Email.FromAddress}}{{end}}</strong><span class="message-address"> &lt;{{.Email.FromAddress}}&gt;</span></span>
     <span class="message-snippet">{{if .Snippet}}{{.Snippet}}{{else}}<em>(No message content)</em>{{end}}</span>
     {{if .Attachments}}<span class="attachment-chip" title="{{len .Attachments}} attachment(s)">&#128206; {{len .Attachments}}</span>{{end}}
@@ -190,6 +191,16 @@
   <div class="remote-image-notice">
     <p>Remote images blocked for your privacy. Loading them may tell the sender you opened this message.</p>
     <button type="button" class="btn btn-secondary btn-small" data-load-images data-image-prefix="/emails/{{.Email.ID}}/images/">Load images for this message</button>
+  </div>
+  {{end}}
+  {{if and .Delivery .Delivery.Detail}}
+  <div class="delivery-notice{{if .Delivery.Failed}} delivery-notice-failed{{end}}">
+    <p>{{.Delivery.Detail}}</p>
+    {{if .Delivery.CanRetry}}
+    <form method="post" action="/emails/{{.Email.ID}}/retry-delivery" class="inline-form">
+      <button type="submit" class="btn btn-secondary btn-small">Try again</button>
+    </form>
+    {{end}}
   </div>
   {{end}}
   <iframe

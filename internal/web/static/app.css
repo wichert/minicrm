@@ -508,6 +508,24 @@ p.card.empty-state {
   border-color: #c7d2fe;
 }
 
+.badge-delivery-sending {
+  background: #f1f5f9;
+  color: #475569;
+  border-color: #cbd5e1;
+}
+
+.badge-delivery-delayed {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fcd34d;
+}
+
+.badge-delivery-failed {
+  background: #fee2e2;
+  color: #991b1b;
+  border-color: #fca5a5;
+}
+
 .badge-active {
   background: #eef2f6;
   color: #334155;
@@ -1917,6 +1935,31 @@ details.message[open] .message-snippet {
   flex: none;
   font-size: 0.82rem;
   color: var(--muted);
+}
+
+.message-header > .badge {
+  flex: none;
+}
+
+.delivery-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.7rem 1.1rem;
+  border-bottom: 1px solid #fcd34d;
+  background: #fffbeb;
+}
+
+.delivery-notice p {
+  flex: 1 1 16rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.delivery-notice-failed {
+  border-bottom-color: #fca5a5;
+  background: var(--danger-soft);
 }
 
 details.message > .email-frame {

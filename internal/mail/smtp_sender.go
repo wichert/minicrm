@@ -89,7 +89,14 @@ func (t *GoMailTransport) Send(ctx context.Context, msg *gomail.Msg) error {
 	if err != nil {
 		return fmt.Errorf("create smtp client for server %s:%d (user %q): %w", t.host, t.port, t.username, err)
 	}
-	if err := client.DialAndSendWithContext(ctx, msg); err != nil {
+	err = client.DialAndSendWithContext(ctx, msg)
+	if err != nil && msg.IsDelivered() {
+		// The server accepted the message and only closing the session failed. Reporting an
+		// error would send the message a second time.
+		slog.WarnContext(ctx, "smtp_session_close_failed", slog.String("smtp_server", t.host), slog.String("error", err.Error()))
+		return nil
+	}
+	if err != nil {
 		return fmt.Errorf("smtp send via server %s:%d (user %q): %w", t.host, t.port, t.username, err)
 	}
 	return nil
@@ -109,7 +116,8 @@ type OutboxStore interface {
 	EnqueueOutboxEmail(ctx context.Context, emailID, senderUserID uuid.UUID) (sqlc.OutboxEmail, error)
 	ClaimNextOutboxEmail(ctx context.Context) (sqlc.OutboxEmail, error)
 	CompleteOutboxEmail(ctx context.Context, id uuid.UUID) error
-	FailOutboxEmail(ctx context.Context, id uuid.UUID, attempts int, errMsg string, nextRun time.Time) error
+	FailOutboxEmail(ctx context.Context, id uuid.UUID, final bool, errMsg, reason string, nextRun time.Time) error
+	RetryOutboxEmail(ctx context.Context, emailID uuid.UUID) (sqlc.OutboxEmail, error)
 	GetSystemSettings(ctx context.Context) (sqlc.SystemSettings, error)
 	EnqueueIMAPJob(ctx context.Context, job sqlc.IMAPJob) (sqlc.IMAPJob, error)
 }
@@ -458,13 +466,17 @@ func (w *OutboxWorker) ProcessPending(ctx context.Context) (int, error) {
 		if err != nil {
 			return sentCount, fmt.Errorf("claim outbox email: %w", err)
 		}
-		if accountID, err := w.sendOne(ctx, item); err != nil {
-			backoff := time.Duration(1<<min(item.Attempts, 8)) * time.Second
-			_ = w.store.FailOutboxEmail(ctx, item.ID, item.Attempts, err.Error(), time.Now().UTC().Add(backoff))
+		if emailRec, err := w.sendOne(ctx, item); err != nil {
+			accountID := emailRec.AccountID
+			failure := classifyDeliveryError(err, emailRec)
+			final := failure.permanent || item.Attempts >= maxDeliveryAttempts
+			w.recordDeliveryFailure(ctx, item, final, failure.reason, err)
 			attrs := []any{
 				slog.String("outbox_id", item.ID.String()),
 				slog.String("email_id", item.EmailID.String()),
 				slog.String("account_id", accountID),
+				slog.Int("attempt", item.Attempts),
+				slog.Bool("final", final),
 			}
 			if cfg, ok := w.senders[accountID]; ok && cfg.SMTPServer != "" {
 				attrs = append(attrs, slog.String("smtp_server", cfg.SMTPServer), slog.String("smtp_username", cfg.SMTPUsername))
@@ -477,49 +489,69 @@ func (w *OutboxWorker) ProcessPending(ctx context.Context) (int, error) {
 	}
 }
 
-// sendOne delivers a single outbox email and reports the owning account ID (empty if the
-// email could not be loaded) so failures can be attributed to an account in logs.
-func (w *OutboxWorker) sendOne(ctx context.Context, item sqlc.OutboxEmail) (string, error) {
-	accountID := ""
-	err := w.sendOneInner(ctx, item, &accountID)
-	return accountID, err
-}
-
-func (w *OutboxWorker) sendOneInner(ctx context.Context, item sqlc.OutboxEmail, accountID *string) error {
+// sendOne delivers a single outbox email. It also returns the email (empty if it could not be
+// loaded) so failures can be attributed to an account and its recipients. An error means that the
+// server did not accept the message; problems after that point are only logged, because reporting
+// them as a failure would send the message again.
+func (w *OutboxWorker) sendOne(ctx context.Context, item sqlc.OutboxEmail) (sqlc.Email, error) {
 	emailRec, err := w.store.GetEmailByID(ctx, item.EmailID)
 	if err != nil {
-		return fmt.Errorf("load email %s: %w", item.EmailID, err)
+		return sqlc.Email{}, fmt.Errorf("load email %s: %w", item.EmailID, err)
 	}
-	*accountID = emailRec.AccountID
+	raw, err := w.transmit(ctx, emailRec)
+	if err != nil {
+		return emailRec, err
+	}
+	// The message is out: record that even when the worker is being stopped.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), deliveryBookkeepingTimeout)
+	defer cancel()
+	if err := w.finishDelivery(ctx, item, emailRec, raw); err != nil {
+		w.logger.ErrorContext(ctx, "outbox_bookkeeping_failed",
+			slog.String("outbox_id", item.ID.String()),
+			slog.String("email_id", emailRec.ID.String()),
+			slog.String("account_id", emailRec.AccountID),
+			slog.String("error", err.Error()),
+		)
+	}
+	return emailRec, nil
+}
+
+// transmit builds the message, sends it via SMTP and returns its serialized RFC 5322 form.
+func (w *OutboxWorker) transmit(ctx context.Context, emailRec sqlc.Email) ([]byte, error) {
 	atts, err := w.store.ListAttachmentsByEmail(ctx, emailRec.ID)
 	if err != nil {
-		return fmt.Errorf("load attachments for email %s: %w", emailRec.ID, err)
+		return nil, fmt.Errorf("load attachments for email %s: %w", emailRec.ID, err)
 	}
 
 	sender, err := w.senderFor(emailRec.AccountID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	msg, err := w.buildGoMailMessage(ctx, emailRec, atts)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	var rawBuf bytes.Buffer
 	if _, err := msg.WriteTo(&rawBuf); err != nil {
-		return fmt.Errorf("serialize rfc5322 message: %w", err)
+		return nil, fmt.Errorf("serialize rfc5322 message: %w", err)
 	}
 
 	if err := sender.Transport.Send(ctx, msg); err != nil {
-		return err
+		return nil, &transportError{err}
 	}
+	return rawBuf.Bytes(), nil
+}
+
+// finishDelivery marks an accepted message as sent and queues its copy for the Sent folder.
+func (w *OutboxWorker) finishDelivery(ctx context.Context, item sqlc.OutboxEmail, emailRec sqlc.Email, raw []byte) error {
 	if err := w.store.CompleteOutboxEmail(ctx, item.ID); err != nil {
 		return fmt.Errorf("complete outbox email: %w", err)
 	}
 
 	// Save serialized RFC 822 copy and enqueue IMAP APPEND to Sent folder.
-	rawBlob, err := w.attachments.Save(ctx, bytes.NewReader(rawBuf.Bytes()))
+	rawBlob, err := w.attachments.Save(ctx, bytes.NewReader(raw))
 	if err != nil {
 		return fmt.Errorf("save raw rfc822 for sent append: %w", err)
 	}
@@ -568,12 +600,12 @@ func (w *OutboxWorker) buildGoMailMessage(ctx context.Context, emailRec sqlc.Ema
 
 	for _, to := range emailRec.ToAddresses {
 		if err := m.AddTo(to.Email); err != nil {
-			return nil, fmt.Errorf("add to %q: %w", to.Email, err)
+			return nil, &invalidRecipientError{address: to.Email, err: err}
 		}
 	}
 	for _, cc := range emailRec.CCAddresses {
 		if err := m.AddCc(cc.Email); err != nil {
-			return nil, fmt.Errorf("add cc %q: %w", cc.Email, err)
+			return nil, &invalidRecipientError{address: cc.Email, err: err}
 		}
 	}
 	m.Subject(emailRec.Subject)

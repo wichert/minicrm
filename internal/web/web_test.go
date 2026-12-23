@@ -530,12 +530,33 @@ func (s *testWebStore) CompleteOutboxEmail(_ context.Context, id uuid.UUID) erro
 	return nil
 }
 
-func (s *testWebStore) FailOutboxEmail(_ context.Context, id uuid.UUID, attempts int, errMsg string, nextRun time.Time) error {
+func (s *testWebStore) ListUndeliveredByThread(_ context.Context, threadID uuid.UUID) ([]sqlc.OutboxEmail, error) {
+	var out []sqlc.OutboxEmail
+	for _, o := range s.outbox {
+		if o.Status != "sent" && s.emails[o.EmailID].ThreadID == threadID {
+			out = append(out, o)
+		}
+	}
+	return out, nil
+}
+
+func (s *testWebStore) RetryOutboxEmail(_ context.Context, emailID uuid.UUID) (sqlc.OutboxEmail, error) {
+	for i, o := range s.outbox {
+		if o.EmailID == emailID && (o.Status == "failed" || o.Interrupted(time.Now())) {
+			s.outbox[i].Status, s.outbox[i].Attempts = "pending", 0
+			s.outbox[i].LastError, s.outbox[i].FailureReason = nil, nil
+			return s.outbox[i], nil
+		}
+	}
+	return sqlc.OutboxEmail{}, pgx.ErrNoRows
+}
+
+func (s *testWebStore) FailOutboxEmail(_ context.Context, id uuid.UUID, _ bool, errMsg, reason string, nextRun time.Time) error {
 	for i := range s.outbox {
 		if s.outbox[i].ID == id {
 			s.outbox[i].Status = "failed"
-			s.outbox[i].Attempts = attempts
 			s.outbox[i].LastError = &errMsg
+			s.outbox[i].FailureReason = &reason
 			s.outbox[i].NextRunAt = nextRun
 		}
 	}
@@ -869,6 +890,9 @@ func buildAccountTestServer(t *testing.T) (*web.Server, *testWebStore, http.Hand
 			default:
 				srv.HandleViewThread(w, web.WithChiParam(r, "id", rest))
 			}
+		case strings.HasSuffix(r.URL.Path, "/retry-delivery") && r.Method == http.MethodPost:
+			id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/emails/"), "/retry-delivery")
+			srv.HandleRetryDelivery(w, web.WithChiParam(r, "id", id))
 		case strings.HasPrefix(r.URL.Path, "/emails/"):
 			id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/emails/"), "/body")
 			srv.HandleIsolatedEmailBody(w, web.WithChiParam(r, "id", id))
