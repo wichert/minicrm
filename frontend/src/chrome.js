@@ -60,6 +60,10 @@ export function setupMessageToggle() {
 /* Confirm consequential actions in an accessible in-page dialog. When <dialog> is
    unavailable the form keeps its native submit path and submits directly.
 
+   The listener is on the document because list refreshes replace the forms: a
+   listener on the forms themselves would be lost, and the action would then run
+   without asking. It captures so that it runs before any handler on the form.
+
    getBulkForm() is injected because the bulk bar is replaced by list swaps; the
    handler must compare against the live node, not a stale one. */
 export function setupConfirmDialog(getBulkForm) {
@@ -73,9 +77,11 @@ export function setupConfirmDialog(getBulkForm) {
   let pendingForm = null;
   let pendingTrigger = null;
 
-  document.querySelectorAll("form[data-confirm]").forEach((form) => {
-    form.addEventListener("submit", (event) => {
-      if (event.defaultPrevented || form.dataset.confirmed === "true") {
+  document.addEventListener(
+    "submit",
+    (event) => {
+      const form = event.target;
+      if (!form.matches("form[data-confirm]") || event.defaultPrevented || form.dataset.confirmed === "true") {
         return;
       }
       const bulkForm = getBulkForm();
@@ -83,18 +89,19 @@ export function setupConfirmDialog(getBulkForm) {
         return;
       }
       const trigger = event.submitter || form.querySelector("button[type=submit]") || document.activeElement;
+      event.preventDefault();
+      event.stopPropagation();
       if (trigger && (trigger.disabled || trigger.getAttribute("aria-disabled") === "true")) {
-        event.preventDefault();
         return;
       }
-      event.preventDefault();
       pendingForm = form;
       pendingTrigger = trigger;
       message.textContent = (trigger && trigger.getAttribute("data-confirm")) || form.getAttribute("data-confirm");
       accept.textContent = (trigger && trigger.getAttribute("data-confirm-action")) || form.getAttribute("data-confirm-action") || "Confirm";
       dialog.showModal();
-    });
-  });
+    },
+    true
+  );
 
   cancel.addEventListener("click", () => {
     dialog.close();
