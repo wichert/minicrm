@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1
 
 # Build both MiniCRM and the dummy OIDC identity server from the same source tree.
-FROM golang:1.27-alpine AS build
+# The build stage always runs on the builder's own platform and cross-compiles for the
+# target platform: running the Go compiler under emulation is many times slower.
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 
 WORKDIR /src
 
@@ -10,9 +12,13 @@ RUN go mod download
 
 COPY . .
 
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/minicrm ./cmd/minicrm \
- && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/dev-oidc ./cmd/dev-oidc \
- && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/seed ./cmd/seed
+# Declared after the module download so that all target platforms share that layer.
+ARG TARGETOS TARGETARCH
+ENV CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH
+
+RUN go build -trimpath -ldflags="-s -w" -o /out/minicrm ./cmd/minicrm \
+ && go build -trimpath -ldflags="-s -w" -o /out/dev-oidc ./cmd/dev-oidc \
+ && go build -trimpath -ldflags="-s -w" -o /out/seed ./cmd/seed
 
 # Minimal runtime image. The entrypoint trusts the self-signed dev mail CA (mounted at
 # /certs/ca.crt) by pointing Go at a combined CA bundle, then drops to the unprivileged
