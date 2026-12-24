@@ -1,157 +1,44 @@
 {{/* thread_panel is the open thread: the part of the workspace that changes when another
      thread is opened. thread_panel_fragment is the answer to a request from a page that
-     already has the list: route.js puts each part in its place. */}}
+     already has the list: route.js puts each part in its place. When the answer is about the
+     thread that is already open, it replaces the parts marked with data-part one by one. */}}
 {{define "thread_panel_fragment"}}<title>{{template "page_title" .}}</title>
 {{template "thread_panel" .}}
 {{template "flash_region" .}}{{end}}
+{{define "closed_panel_fragment"}}<title>{{template "page_title" .}}</title>
+<section class="ws-thread" id="thread-panel" aria-label="Thread"></section>
+{{template "flash_region" .}}{{end}}
 {{define "thread_panel"}}
 <section class="ws-thread" id="thread-panel" aria-label="Thread" data-thread-id="{{.Thread.ID}}">
-<div class="thread-top-bar">
-  <a class="back-link" href="{{if .BackURL}}{{.BackURL}}{{else}}/threads{{end}}" data-close-thread>&larr; Back to threads</a>
-  {{/* The position depends on the list next to the thread, so position.js fills it in. */}}
-  <div class="thread-nav" data-thread-nav hidden>
-    <span class="thread-position" data-thread-position></span>
-    <button type="button" class="btn-icon" data-previous-thread aria-label="Previous thread" title="Previous thread">
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>
-    </button>
-    <button type="button" class="btn-icon" data-next-thread aria-label="Next thread" title="Next thread">
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-    </button>
-    <button type="button" class="btn-icon thread-close" data-close-thread aria-label="Close thread" title="Close thread">
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
-    </button>
-  </div>
-</div>
-<div class="card thread-header-card">
-  <div class="thread-header">
-    <div>
-      <h1 tabindex="-1" data-thread-heading>{{.Thread.SubjectDisplay}}</h1>
-      <ul class="meta-list">
-        <li><span class="{{statusBadgeClass .Thread.Status}}">{{statusLabel .Thread.Status}}</span></li>
-        {{if .WaitLabel}}<li><span class="wait-badge wait-{{.WaitUrgency}}">{{.WaitLabel}}</span></li>{{end}}
-        {{if .ShowAccountUI}}<li><span class="badge badge-account">{{.AccountName}}</span></li>{{end}}
-        <li><span class="meta-label">Customer</span> <strong>{{if .Thread.CustomerName}}{{.Thread.CustomerName}}{{else}}Unknown customer{{end}}</strong> <span class="customer-email">{{.Thread.CustomerEmail}}</span></li>
-        {{if or (eq .Thread.Status "completed") (eq .Thread.Status "spam")}}
-        <li><span class="meta-label">Assignee</span> {{if .Thread.AssigneeID}}{{.AssigneeName}}{{else}}<span class="muted">Unassigned</span>{{end}}</li>
-        {{end}}
-      </ul>
-    </div>
-  </div>
-
-  {{if .PreviousThreads}}
-  <details class="previous-conversations">
-    <summary>{{len .PreviousThreads}} other conversation{{if ne (len .PreviousThreads) 1}}s{{end}}</summary>
-    <p class="helper">Other conversations from this email address</p>
-    <ul class="previous-conversations-list">
-      {{range .PreviousThreads}}
-      <li class="previous-conversation-row">
-        <div class="previous-conversation-main">
-          <div class="previous-conversation-head">
-            <a class="previous-conversation-link" href="/threads/{{.Thread.ID}}" target="_blank" rel="noopener" title="Opens in a new tab so your reply stays here.">{{.Thread.SubjectDisplay}}</a>
-            <span class="previous-conversation-meta">
-              <span class="{{statusBadgeClass .Thread.Status}}">{{statusLabel .Thread.Status}}</span>
-              <time class="muted previous-conversation-time" title="{{.FullTime}}">{{.FormattedTime}}</time>
-              {{if $.ShowAccountUI}}<span class="badge badge-account">{{.AccountName}}</span>{{end}}
-            </span>
-          </div>
-          <p class="previous-conversation-snippet">{{if .LatestSnippet}}{{if eq .LatestDirection "outbound"}}<span class="snippet-you">You:</span> {{end}}{{.LatestSnippet}}{{else}}<em>(No message text)</em>{{end}}</p>
-        </div>
-      </li>
-      {{end}}
-    </ul>
-  </details>
-  {{end}}
-
-  {{if .ReopensThread}}
-  <div class="banner banner-reopen">
-    <h2>Reply to a completed thread</h2>
-    <p>
-      This email replies to the completed thread
-      <a href="/threads/{{.ReopensThread.ID}}">{{.ReopensThread.SubjectDisplay}}</a>{{if .ReopenCompletedAt}}, completed {{.ReopenCompletedAt}}{{end}}{{if .ReopenCompletedBy}} by {{.ReopenCompletedBy}}{{end}}.
-    </p>
-    <p><strong>Reopen &amp; merge</strong> moves this email into the original thread and returns it to In progress; this temporary thread is removed.</p>
-    <form method="post" action="/threads/{{.Thread.ID}}/reopen-merge" class="inline-form">
-      <button type="submit" class="btn btn-primary">Reopen &amp; merge into the original thread</button>
-    </form>
-    <p class="helper">Or keep this email as a separate new thread and use Start working below.</p>
-  </div>
-  {{end}}
-
+<header class="thread-head" data-part="head">
+  {{template "thread_bar" .}}
+  <h1 tabindex="-1" data-thread-heading>{{.Thread.SubjectDisplay}}</h1>
+  <ul class="thread-facts">
+    <li><span class="{{statusBadgeClass .Thread.Status}}">{{statusLabel .Thread.Status}}</span></li>
+    {{if .WaitLabel}}<li><span class="wait-badge wait-{{.WaitUrgency}}">{{.WaitLabel}}</span></li>{{end}}
+    {{if .ShowAccountUI}}<li><span class="badge badge-account">{{.AccountName}}</span></li>{{end}}
+    <li><span class="sr-only">Customer</span> <strong>{{if .Thread.CustomerName}}{{.Thread.CustomerName}}{{else}}Unknown customer{{end}}</strong> <span class="customer-email">{{.Thread.CustomerEmail}}</span></li>
+    {{if or (eq .Thread.Status "completed") (eq .Thread.Status "spam")}}
+    <li><span class="muted">Assignee</span> {{if .Thread.AssigneeID}}{{.AssigneeName}}{{else}}Unassigned{{end}}</li>
+    {{end}}
+  </ul>
   {{if .Errors}}
   <div class="form-errors" role="alert">
     <ul>{{range .Errors}}<li>{{.}}</li>{{end}}</ul>
   </div>
   {{end}}
-
-  <div class="actions-bar">
-    <div class="actions-group">
-      {{if eq .Thread.Status "new"}}
-      <form method="post" action="/threads/{{.Thread.ID}}/transition" class="inline-form">
-        <input type="hidden" name="status" value="in_progress">
-        <button type="submit" class="btn btn-primary">Start working</button>
-      </form>
-      <form method="post" action="/threads/{{.Thread.ID}}/transition" class="inline-form" data-confirm="Mark this thread complete and move its messages to the Archive folder?" data-confirm-action="Move to Archive">
-        <input type="hidden" name="status" value="completed">
-        <input type="hidden" name="complete_from_new" value="1">
-        <button type="submit" class="btn btn-primary">Mark complete</button>
-      </form>
-      <form method="post" action="/threads/{{.Thread.ID}}/transition" class="inline-form" data-confirm="Mark this thread as spam and move its messages to the Junk folder?" data-confirm-action="Move to Junk">
-        <input type="hidden" name="status" value="spam">
-        <button type="submit" class="btn btn-danger">Mark as spam</button>
-      </form>
-      {{end}}
-      {{if eq .Thread.Status "in_progress"}}
-      <form method="post" action="/threads/{{.Thread.ID}}/transition" class="inline-form" data-confirm="Mark this thread complete and move its messages to the Archive folder?" data-confirm-action="Move to Archive">
-        <input type="hidden" name="status" value="completed">
-        <button type="submit" class="btn btn-primary">Mark complete</button>
-      </form>
-      {{end}}
-      {{if eq .Thread.Status "spam"}}
-      <form method="post" action="/threads/{{.Thread.ID}}/transition" class="inline-form" data-confirm="Return this conversation to In progress and queue restoration from Junk?" data-confirm-action="Restore">
-        <input type="hidden" name="status" value="in_progress"><input type="hidden" name="recover_spam" value="1">
-        <button type="submit" class="btn btn-secondary">Not spam</button>
-      </form>
-      <p class="helper">This thread is marked as spam. Replies and assignment are disabled.</p>
-      {{end}}
-      {{if eq .Thread.Status "completed"}}
-      <p class="helper">This thread is completed. Replies and assignment are disabled until a follow-up reply is reopened and merged.</p>
-      {{end}}
-    </div>
-    {{if and (ne .Thread.Status "spam") (ne .Thread.Status "completed")}}
-    <div class="actions-group actions-assign">
-      {{if not .Thread.AssigneeID}}
-      <form method="post" action="/threads/{{.Thread.ID}}/assign" class="inline-form">
-        <input type="hidden" name="assignee_id" value="{{.CurrentUser.ID}}">
-        <button type="submit" class="btn btn-secondary">Assign to me</button>
-      </form>
-      {{end}}
-      <form method="post" action="/threads/{{.Thread.ID}}/assign" class="assign-form">
-        <label class="inline-field" for="assignee-{{.Thread.ID}}">Assignee
-          <select id="assignee-{{.Thread.ID}}" name="assignee_id" data-auto-submit>
-            <option value="" {{if not .Thread.AssigneeID}}selected{{end}} disabled>Unassigned</option>
-            {{range .Users}}
-            <option value="{{.ID}}" {{if and $.Thread.AssigneeID (eq .ID.String $.Thread.AssigneeID.String)}}selected{{end}}>{{.DisplayName}}</option>
-            {{end}}
-          </select>
-        </label>
-        <noscript><button type="submit" class="btn btn-secondary">Assign</button></noscript>
-      </form>
-      {{with assignmentLabel .Thread.AssignmentSource}}{{if $.Thread.AssigneeID}}<span class="muted assign-note">({{.}})</span>{{end}}{{end}}
-    </div>
-    {{end}}
-  </div>
+</header>
+<div class="thread-scroll" data-thread-scroll>
+<div data-part="context">
+{{template "thread_context" .}}
 </div>
-
-{{if .ReplyAllowed}}
-<button type="button" class="reply-sticky-bar" data-open-reply-sheet aria-controls="reply" aria-expanded="false">Reply</button>
-{{end}}
-
+<div class="messages" data-part="messages">
 <div class="section-heading">
   <h2>Messages ({{len .Emails}})</h2>
   {{if gt (len .Emails) 1}}<button type="button" class="btn btn-ghost btn-small" data-toggle-messages aria-pressed="false">Expand all</button>{{end}}
 </div>
 {{range .Emails}}
-<details class="card message message-{{directionClass .Email.Direction}}"{{if or .IsLatest (and .Delivery .Delivery.Failed)}} open{{end}}>
+<details class="message message-{{directionClass .Email.Direction}}" data-email="{{.Email.ID}}"{{if or .IsLatest (and .Delivery .Delivery.Failed)}} open{{end}}>
   <summary class="message-header">
     <span class="{{directionBadge .Email.Direction}}">{{directionLabel .Email.Direction}}</span>
     {{with .Delivery}}<span class="{{.BadgeClass}}">{{.Label}}</span>{{end}}
@@ -226,10 +113,99 @@
   {{end}}
 </details>
 {{end}}
+</div>
+<div data-part="activity">
+<details class="activity">
+  <summary><h2>Activity ({{len .Events}})</h2></summary>
+  <ol class="timeline">
+    {{range .Events}}
+    {{if .Section}}<li class="timeline-section"><h3>{{.Section}}</h3></li>{{end}}
+    <li><time class="muted" title="{{.FullTime}}">{{.FormattedTime}}</time> <span>{{.Summary}}</span></li>
+    {{else}}
+    <li class="muted">No activity recorded yet.</li>
+    {{end}}
+  </ol>
+</details>
+</div>
+</div>
+{{template "thread_reply" .}}
+</section>
+{{end}}
 
-{{if not .ReplyAllowed}}
-{{if or .ReplyDraft .ReplyErrors}}
-<section class="card" id="reply-draft">
+{{/* What can be done with the thread. A form with data-advance goes on to the next thread. */}}
+{{define "thread_bar"}}
+<div class="thread-bar">
+  <a class="back-link" href="{{if .BackURL}}{{.BackURL}}{{else}}/threads{{end}}" data-close-thread><span aria-hidden="true">&larr;</span> Back to threads</a>
+  {{/* The position depends on the list next to the thread, so position.js fills it in. */}}
+  <div class="thread-nav" data-thread-nav hidden>
+    <button type="button" class="btn-icon" data-previous-thread aria-label="Previous thread" title="Previous thread (K)" aria-keyshortcuts="k">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>
+    </button>
+    <button type="button" class="btn-icon" data-next-thread aria-label="Next thread" title="Next thread (J)" aria-keyshortcuts="j">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <span class="thread-position" data-thread-position></span>
+  </div>
+  <div class="thread-actions">
+    {{if or (eq .Thread.Status "new") (eq .Thread.Status "in_progress")}}
+    <form method="post" action="/threads/{{.Thread.ID}}/assign" class="assign-form">
+      <label class="sr-only" for="assignee-{{.Thread.ID}}">Assignee</label>
+      <select id="assignee-{{.Thread.ID}}" name="assignee_id" data-auto-submit{{with assignmentLabel .Thread.AssignmentSource}}{{if $.Thread.AssigneeID}} title="{{.}}"{{end}}{{end}}>
+        <option value="" {{if not .Thread.AssigneeID}}selected{{end}} disabled>Unassigned</option>
+        {{range .Users}}{{if eq .ID $.CurrentUser.ID}}<option value="{{.ID}}"{{if and $.Thread.AssigneeID (eq .ID.String $.Thread.AssigneeID.String)}} selected{{end}}>{{.DisplayName}} (me)</option>{{end}}{{end}}
+        {{range .Users}}{{if ne .ID $.CurrentUser.ID}}<option value="{{.ID}}"{{if and $.Thread.AssigneeID (eq .ID.String $.Thread.AssigneeID.String)}} selected{{end}}>{{.DisplayName}}</option>
+        {{end}}{{end}}
+      </select>
+      <noscript><button type="submit" class="btn btn-secondary">Assign</button></noscript>
+    </form>
+    <form method="post" action="/threads/{{.Thread.ID}}/transition" data-advance data-confirm="Mark this thread as spam and move its messages to the Junk folder?" data-confirm-action="Move to Junk">
+      <input type="hidden" name="status" value="spam">
+      <button type="submit" class="btn btn-ghost btn-spam" title="Mark as spam (S)" aria-keyshortcuts="s">Mark as spam</button>
+    </form>
+    {{if eq .Thread.Status "new"}}
+    <form method="post" action="/threads/{{.Thread.ID}}/transition">
+      <input type="hidden" name="status" value="in_progress">
+      <button type="submit" class="btn btn-secondary">Start working</button>
+    </form>
+    {{end}}
+    <form method="post" action="/threads/{{.Thread.ID}}/transition" data-advance data-confirm="Mark this thread complete and move its messages to the Archive folder?" data-confirm-action="Move to Archive">
+      <input type="hidden" name="status" value="completed">
+      {{if eq .Thread.Status "new"}}<input type="hidden" name="complete_from_new" value="1">{{end}}
+      <button type="submit" class="btn btn-primary" title="Mark complete (C)" aria-keyshortcuts="c">Mark complete</button>
+    </form>
+    {{end}}
+    {{if eq .Thread.Status "spam"}}
+    <form method="post" action="/threads/{{.Thread.ID}}/transition" data-confirm="Return this conversation to In progress and queue restoration from Junk?" data-confirm-action="Restore">
+      <input type="hidden" name="status" value="in_progress"><input type="hidden" name="recover_spam" value="1">
+      <button type="submit" class="btn btn-secondary">Not spam</button>
+    </form>
+    {{end}}
+  </div>
+  {{/* The link at the start does the same; next to the list, this is the one that shows. */}}
+  <button type="button" class="btn-icon thread-close" data-close-thread aria-label="Close thread" title="Close thread (Esc)">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+  </button>
+</div>
+{{end}}
+
+{{/* What someone has to know before reading the messages. */}}
+{{define "thread_context"}}
+{{if .ReopensThread}}
+<div class="banner">
+  <h2>Reply to a completed thread</h2>
+  <p>
+    This email replies to the completed thread
+    <a href="/threads/{{.ReopensThread.ID}}">{{.ReopensThread.SubjectDisplay}}</a>{{if .ReopenCompletedAt}}, completed {{.ReopenCompletedAt}}{{end}}{{if .ReopenCompletedBy}} by {{.ReopenCompletedBy}}{{end}}.
+  </p>
+  <p><strong>Reopen &amp; merge</strong> moves this email into the original thread and returns it to In progress; this temporary thread is removed.</p>
+  <form method="post" action="/threads/{{.Thread.ID}}/reopen-merge">
+    <button type="submit" class="btn btn-primary">Reopen &amp; merge into the original thread</button>
+  </form>
+  <p class="helper">Or keep this email as a separate new thread and use Start working instead.</p>
+</div>
+{{end}}
+{{if and (not .ReplyAllowed) (or .ReplyDraft .ReplyErrors)}}
+<div class="unsent-draft" id="reply-draft">
   <h2>Draft not sent</h2>
   {{if .ReplyDraft}}
   <p class="helper">This thread cannot receive a reply, so your draft has not been sent. Copy it if you need it elsewhere.</p>
@@ -245,22 +221,47 @@
   <label class="field" for="preserved-draft">Draft</label>
   <textarea id="preserved-draft" name="preserved_draft" rows="6" readonly>{{.ReplyDraft}}</textarea>
   {{end}}
-</section>
+</div>
+{{end}}
+{{if .PreviousThreads}}
+<details class="previous-conversations">
+  <summary>{{len .PreviousThreads}} other conversation{{if ne (len .PreviousThreads) 1}}s{{end}}</summary>
+  <p class="helper">Other conversations from this email address</p>
+  <ul class="previous-conversations-list">
+    {{range .PreviousThreads}}
+    <li class="previous-conversation-row">
+      <div class="previous-conversation-main">
+        <div class="previous-conversation-head">
+          <a class="previous-conversation-link" href="/threads/{{.Thread.ID}}" target="_blank" rel="noopener" title="Opens in a new tab so your reply stays here.">{{.Thread.SubjectDisplay}}</a>
+          <span class="previous-conversation-meta">
+            <span class="{{statusBadgeClass .Thread.Status}}">{{statusLabel .Thread.Status}}</span>
+            <time class="muted previous-conversation-time" title="{{.FullTime}}">{{.FormattedTime}}</time>
+            {{if $.ShowAccountUI}}<span class="badge badge-account">{{.AccountName}}</span>{{end}}
+          </span>
+        </div>
+        <p class="previous-conversation-snippet">{{if .LatestSnippet}}{{if eq .LatestDirection "outbound"}}<span class="snippet-you">You:</span> {{end}}{{.LatestSnippet}}{{else}}<em>(No message text)</em>{{end}}</p>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+</details>
 {{end}}
 {{end}}
 
+{{/* The reply. Next to the list it is a bar below the messages, and on a phone it fills the
+     screen; both open with the first button. In between, and without JavaScript, the form is
+     always there. */}}
+{{define "thread_reply"}}
 {{if .ReplyAllowed}}
-<section class="card reply-card" id="reply">
-  <button type="button" class="reply-sheet-close" data-close-reply-sheet aria-label="Close reply">&times;</button>
-  <h2>Send reply</h2>
+<section class="reply-dock" id="reply" aria-label="Reply" data-part="reply" data-reply{{if .ReplyErrors}} data-reply-open{{end}}>
+  {{$customer := .Thread.CustomerEmail}}{{if .Thread.CustomerName}}{{$customer = .Thread.CustomerName}}{{end}}
+  <button type="button" class="reply-open" data-open-reply aria-controls="reply-card" aria-expanded="{{if .ReplyErrors}}true{{else}}false{{end}}" title="Reply (R)" aria-keyshortcuts="r"><span data-reply-label data-empty-label="Reply to {{$customer}}">{{if .DraftSnippet}}Continue draft: {{.DraftSnippet}}{{else if .DraftAttachments}}Continue draft{{else}}Reply to {{$customer}}{{end}}</span></button>
+  <div class="reply-card" id="reply-card">
   {{$many := gt (len .ReplyRecipients) 1}}
-  <details class="reply-context-details" open>
-    <summary>{{if $many}}From {{.AccountName}}{{else}}{{.AccountName}}{{range .ReplyRecipients}} &rarr; {{if .Name}}{{.Name}}{{else}}{{.Email}}{{end}}{{end}}{{end}}</summary>
-    <dl class="reply-context">
-      <div><dt>From</dt><dd>{{.AccountName}} &lt;{{.AccountFromAddress}}&gt;</dd></div>
-      {{if not $many}}<div><dt>To</dt><dd>{{range .ReplyRecipients}}{{if .Name}}{{.Name}} {{end}}&lt;{{.Email}}&gt;{{else}}No valid address{{end}}</dd></div>{{end}}
-    </dl>
-  </details>
+  <div class="reply-head">
+    <p class="reply-route">From <strong>{{.AccountName}}</strong> &lt;{{.AccountFromAddress}}&gt;{{if not $many}} to {{range .ReplyRecipients}}{{if .Name}}<strong>{{.Name}}</strong> {{end}}&lt;{{.Email}}&gt;{{else}}<strong>no valid address</strong>{{end}}{{end}}</p>
+    <button type="button" class="btn btn-ghost btn-small" data-close-reply title="Minimize (Esc)">Minimize</button>
+  </div>
   {{if eq .Thread.Status "new"}}
   <p class="helper">If this thread is unassigned, sending will assign it to you. Sending a reply also moves a new thread to In progress.</p>
   {{end}}
@@ -343,25 +344,16 @@
       </template>
     </div>
     <div class="reply-footer">
-      <button type="button" class="btn btn-secondary" data-save-draft>Save draft</button>
-      <button type="button" class="btn btn-secondary" data-discard-draft>Discard draft</button>
+      <button type="button" class="btn btn-ghost" data-discard-draft>Discard draft</button>
       <span role="status" aria-live="polite" data-draft-status></span>
+      {{/* Drafts save themselves, so this only shows when that failed. */}}
+      <button type="button" class="btn btn-secondary" data-save-draft hidden>Save draft</button>
       <button type="submit" class="btn btn-primary">Send reply</button>
     </div>
   </form>
+  </div>
 </section>
+{{else}}
+<p class="reply-dock reply-closed" data-part="reply">{{if eq .Thread.Status "spam"}}This thread is marked as spam. Replies and assignment are disabled.{{else}}This thread is completed. Replies and assignment are disabled until a follow-up reply is reopened and merged.{{end}}</p>
 {{end}}
-
-<details class="card activity-card">
-  <summary><h2>Activity ({{len .Events}})</h2></summary>
-  <ol class="timeline">
-    {{range .Events}}
-    {{if .Section}}<li class="timeline-section"><h3>{{.Section}}</h3></li>{{end}}
-    <li><time class="muted" title="{{.FullTime}}">{{.FormattedTime}}</time> <span>{{.Summary}}</span></li>
-    {{else}}
-    <li class="muted">No activity recorded yet.</li>
-    {{end}}
-  </ol>
-</details>
-</section>
 {{end}}

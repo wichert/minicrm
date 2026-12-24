@@ -83,7 +83,7 @@ func TestFailedReplyStaysExpandedBelowNewerMessages(t *testing.T) {
 	newer := uuid.New()
 	store.emails[newer] = sqlc.Email{ID: newer, ThreadID: threadID, AccountID: "support", Direction: "inbound", FromAddress: "c@client.example", SentAt: time.Now().Add(time.Hour)}
 	body := getThreadPage(t, router, threadID)
-	if !strings.Contains(body, `<details class="card message message-outbound" open>`) {
+	if !strings.Contains(body, `<details class="message message-outbound" data-email="`+failedID.String()+`" open>`) {
 		t.Fatalf("failed reply %s is collapsed", failedID)
 	}
 }

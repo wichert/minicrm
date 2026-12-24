@@ -32,7 +32,9 @@ export function createDraftAutoSaver({
     sending: false,
     initialized: false,
     wasSaved: false,
+    failed: false,
   };
+  const saveButton = form.querySelector("[data-save-draft]");
   let opened = ""; // What the form held when it was set up.
   let busy = Promise.resolve(); // The request that is running.
 
@@ -41,6 +43,13 @@ export function createDraftAutoSaver({
   const hasUnsavedFiles = () => Boolean(form.querySelector("input[type=file]")?.files.length);
   const text = () => JSON.stringify([field.value, formatting.value]);
   const snapshot = () => JSON.stringify([field.value, formatting.value, attachmentIds()]);
+
+  // The draft saves itself. Only when that went wrong there is something to do by hand.
+  function offerSave() {
+    if (saveButton) {
+      saveButton.hidden = state.conflicted || !(state.failed || form.querySelector("[data-upload-failed]"));
+    }
+  }
 
   function schedule(delay) {
     clearTimeoutImpl(state.timer);
@@ -84,6 +93,7 @@ export function createDraftAutoSaver({
         revision.value = draft.revision;
         state.saved = JSON.stringify([value, format, attachments]);
         state.wasSaved = true;
+        state.failed = false;
         if (discard && text() === before) {
           field.value = "";
           formatting.value = "";
@@ -101,11 +111,13 @@ export function createDraftAutoSaver({
           clearTimeoutImpl(state.timer);
         }
       })
-      .catch((error) => {
-        status.textContent = error.message || "Could not save draft.";
+      .catch(() => {
+        state.failed = true;
+        status.textContent = state.conflicted ? CONFLICT : "Could not save draft.";
       })
       .finally(() => {
         state.saving = false;
+        offerSave();
       });
     return busy;
   }
@@ -141,6 +153,9 @@ export function createDraftAutoSaver({
   // Saves what is not saved yet, after waiting for a save or an upload that is running.
   // Resolves to false when something cannot be saved.
   async function flush() {
+    if (state.sending) {
+      return true; // route.js waits for the answer first, so the server has the reply.
+    }
     if (!state.initialized && snapshot() === opened && !hasUnsavedFiles()) {
       return true;
     }
@@ -162,6 +177,7 @@ export function createDraftAutoSaver({
   // Also sent when the list is set up or an upload fails, which leaves the draft as it is.
   // Files are not edited further, so unlike typed text they are saved without a delay.
   function attachmentsChanged() {
+    offerSave();
     if (state.initialized && snapshot() !== state.saved) {
       schedule(0);
     } else if (status.textContent === SAVED_PARTLY && !hasUnsavedFiles()) {
@@ -190,12 +206,20 @@ export function createDraftAutoSaver({
     state.sending = true;
   }
 
+  // The reply is still here, so it needs its draft again.
+  function submitFailed() {
+    state.sending = false;
+    if (state.initialized && snapshot() !== state.saved) {
+      schedule(delayMs);
+    }
+  }
+
   function bind(signal) {
     opened = snapshot();
     field.addEventListener("input", changed);
     form.addEventListener("editorchange", changed);
     form.addEventListener("attachmentschange", attachmentsChanged);
-    const saveButton = form.querySelector("[data-save-draft]");
+    form.addEventListener("submitfailed", submitFailed);
     if (saveButton) {
       saveButton.addEventListener("click", () => {
         clearTimeoutImpl(state.timer);

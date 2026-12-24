@@ -204,6 +204,8 @@ type ThreadDetailViewData struct {
 	AccountFromAddress string
 	ReplyAllowed       bool
 	ReplyDraft         string
+	// DraftSnippet is the start of the draft, for the button that opens the reply.
+	DraftSnippet string
 	// DraftAttachments are the files already stored with the shared draft.
 	DraftAttachments []sqlc.Attachment
 	// MaxAttachmentBytes is the limit for all attachments of one reply together.
@@ -212,7 +214,7 @@ type ThreadDetailViewData struct {
 	DraftRevision      string
 	DraftFormatting    string
 	PreviousThreads    []ThreadSummaryItem
-	// Errors are transition, assignment, or merge errors rendered in the thread header card.
+	// Errors are transition, assignment, or merge errors rendered in the thread header.
 	Errors []string
 	// ReplyErrors are reply-composition errors rendered next to the reply field only.
 	ReplyErrors []string
@@ -856,7 +858,7 @@ func (d InboxViewData) tab(label, status, assignee string, count int) InboxTab {
 	var query strings.Builder
 	query.WriteString("/threads?status=" + url.QueryEscape(status))
 	for _, param := range [][2]string{{"assignee", assignee}, {"account", d.AccountFilter}, {"q", d.Search}, {"sort", d.Sort}} {
-		if param[1] != "" && param[1] != "newest" {
+		if param[1] != "" && param != [2]string{"sort", "newest"} {
 			query.WriteString("&" + param[0] + "=" + url.QueryEscape(param[1]))
 		}
 	}
@@ -936,6 +938,12 @@ func RenderThreadDetail(w io.Writer, data ThreadDetailViewData) error {
 // already shows the list: the page title, the panel and the notice.
 func RenderThreadPanel(w io.Writer, data ThreadDetailViewData) error {
 	return detailTmpl.ExecuteTemplate(w, "thread_panel_fragment", data)
+}
+
+// RenderClosedPanel renders the answer when a thread was handled and there is no next one:
+// an empty panel and the notice.
+func RenderClosedPanel(w io.Writer, data ThreadDetailViewData) error {
+	return detailTmpl.ExecuteTemplate(w, "closed_panel_fragment", data)
 }
 
 // RenderSettings renders the admin settings and user management view.

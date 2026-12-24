@@ -15,23 +15,36 @@ export const region = (ids, query = "", more = false) => `
     <table><tbody>${ids.map((id) => row(id, query)).join("")}</tbody></table>
   </div>`;
 
-export const panel = (id, body = "") => `
+export const panel = (id, { body = "", head = "", messages = '<details class="message" data-email="m1" open></details>', reply = "" } = {}) => `
   <section class="ws-thread" id="thread-panel" data-thread-id="${id}">
-    <a class="back-link" href="/threads" data-close-thread>Back</a>
-    <div data-thread-nav hidden><span data-thread-position></span>
-      <button type="button" data-previous-thread></button><button type="button" data-next-thread></button></div>
-    <h1 tabindex="-1" data-thread-heading>Thread ${id.slice(-1)}</h1>${body}
+    <header data-part="head">
+      <a class="back-link" href="/threads" data-close-thread>Back</a>
+      <div data-thread-nav hidden><span data-thread-position></span>
+        <button type="button" data-previous-thread></button><button type="button" data-next-thread></button></div>
+      ${head}
+      <h1 tabindex="-1" data-thread-heading>Thread ${id.slice(-1)}</h1>
+    </header>
+    <div data-part="context"></div>
+    <div data-part="messages">${messages}</div>
+    <div data-part="activity"></div>
+    <section data-part="reply" ${reply}>${body}</section>
   </section>`;
 
-export const answer = (id, body) => `<title>Thread ${id.slice(-1)} — MiniCRM</title>${panel(id, body)}<div id="flash-region"></div>`;
+export const answer = (id, parts, flash = "") =>
+  `<title>Thread ${id.slice(-1)} — MiniCRM</title>${panel(id, parts)}<div id="flash-region">${flash}</div>`;
 
-export function page({ ids = [A, B, C], query = "", open = null, body = "", more = false } = {}) {
+// The parts of the reply around the form; pass "data-reply" as `reply` to panel().
+export const replyDock = (form) => `
+  <button type="button" data-open-reply aria-expanded="false"><span data-reply-label data-empty-label="Reply to Ann">Reply to Ann</span></button>
+  <div class="reply-card"><button type="button" data-close-reply>Minimize</button>${form}</div>`;
+
+export function page({ ids = [A, B, C], query = "", open = null, parts, more = false } = {}) {
   document.body.innerHTML = `
     <main id="main-content" tabindex="-1"><div id="flash-region"></div>
       <div data-workspace data-view="${open ? "thread" : "list"}" data-list-title="Threads — MiniCRM">
         <form class="filter-inline"><input type="hidden" name="status" value=""><input type="search" name="q"></form>
         <section data-list><div data-list-scroll>${region(ids, query, more)}</div></section>
-        ${open ? panel(open, body) : '<section class="ws-thread" id="thread-panel"></section>'}
+        ${open ? panel(open, parts) : '<section class="ws-thread" id="thread-panel"></section>'}
       </div>
     </main>
     <dialog id="confirm-dialog"><p data-confirm-message></p>

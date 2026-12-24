@@ -256,6 +256,19 @@
   }
 }
 
+/* Tablets: easier to touch, and iPadOS zooms in on fields with smaller text. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .tab {
+    height: 40px;
+  }
+
+  .search-field input[type="search"],
+  .filter-inline .inline-field select {
+    height: 40px;
+    font-size: 16px;
+  }
+}
+
 /* ---------- List ---------- */
 
 .ws-list {
@@ -376,11 +389,6 @@
 
 .thread-row[aria-current="true"] {
   background: var(--row-current);
-}
-
-.thread-row.kb-active {
-  outline: 2px solid var(--primary);
-  outline-offset: -2px;
 }
 
 .thread-link,
@@ -517,17 +525,24 @@
   }
 }
 
+/* Too narrow for five columns: the owner goes below the customer. */
 @media (min-width: 769px) and (max-width: 999px) {
   [data-view="list"] .thread-row {
-    grid-template-columns: 36px minmax(0, 3fr) minmax(0, 1fr) 0 100px 100px 34px;
+    grid-template-columns: 36px minmax(0, 5fr) minmax(0, 3fr) 100px 100px 34px;
+    grid-template-areas: "select main customer status age actions";
+    height: 56px;
   }
 
   [data-view="list"] [data-no-select] .thread-row {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) 0 100px 124px;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) 100px 124px;
+    grid-template-areas: "main customer status age";
   }
 
-  [data-view="list"] .thread-owner {
-    visibility: hidden;
+  [data-view="list"] .thread-meta {
+    grid-area: customer;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
   }
 }
 
@@ -564,10 +579,19 @@
   [data-view="thread"] .thread-line .count-pill,
   [data-view="thread"] .thread-owner,
   [data-view="thread"] .select-cell,
-  [data-view="thread"] .actions-cell,
+  [data-view="thread"] .actions-cell {
+    display: none;
+  }
+
+  /* Still there for screen readers. */
   [data-view="thread"] .age-long,
   [data-view="thread"] .status-cell {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   [data-view="thread"] .thread-snippet::before { content: "\00a0·\00a0"; }
@@ -584,10 +608,18 @@
 
   .thread-line .count-pill,
   .thread-owner,
-  .actions-cell,
+  .actions-cell {
+    display: none;
+  }
+
   .age-long,
   .status-cell {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .thread-snippet::before { content: "\00a0·\00a0"; }
@@ -676,10 +708,13 @@ html.js [data-inbox-results]:has(.bulk-actions[data-has-selection="true"]) {
 
   html.js [data-inbox-results]:has(.bulk-actions[data-has-selection="true"]) { padding-bottom: 7.5rem; }
 
-  .select-cell { display: none; }
+  html.js .select-cell { display: none; }
 
+  /* Without JavaScript there is no selection mode, so the checkboxes are always there. */
+  html:not(.js) .thread-row:has(.select-cell),
   html.js [data-inbox-results][data-selection-mode="true"] .thread-row { padding-left: 60px; }
 
+  html:not(.js) .thread-row .select-cell,
   html.js [data-inbox-results][data-selection-mode="true"] .select-cell {
     display: block;
     position: absolute;
@@ -691,8 +726,605 @@ html.js [data-inbox-results]:has(.bulk-actions[data-has-selection="true"]) {
 /* ---------- Open thread ---------- */
 
 .ws-thread {
+  --pad: 28px;
   min-width: 0;
-  padding: 16px max(16px, env(safe-area-inset-right)) calc(2rem + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: var(--surface);
+}
+
+/* Opening a thread usually takes less time than anyone notices. Only when it takes longer,
+   the old thread fades. */
+.ws-thread[aria-busy="true"] > * {
+  animation: ws-busy 150ms 250ms forwards;
+}
+
+@keyframes ws-busy {
+  to { opacity: 0.5; }
+}
+
+.thread-head {
+  padding: 0 20px 14px var(--pad);
+  border-bottom: 1px solid var(--border);
+}
+
+.thread-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 60px;
+  padding: 12px 0;
+  background: var(--surface);
+}
+
+.thread-bar form {
+  margin: 0;
+}
+
+.thread-bar .btn,
+.thread-bar select {
+  height: 36px;
+  min-height: 36px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 14px;
+}
+
+.thread-bar .btn {
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.thread-bar select {
+  max-width: 12rem;
+  padding: 0 8px;
+  text-overflow: ellipsis;
+}
+
+.btn-spam,
+.btn-spam:hover {
+  color: var(--danger-strong);
+}
+
+.btn-spam:hover {
+  background: var(--danger-soft);
+}
+
+.back-link {
+  flex: none;
+  margin-right: 10px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.back-link:hover {
+  color: var(--primary-strong);
+}
+
+.thread-nav,
+.thread-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.thread-nav {
+  margin-left: -10px;
+}
+
+.thread-actions {
+  flex: 1;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.thread-bar .btn-icon {
+  width: 36px;
+  height: 36px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.thread-bar .btn-icon:hover {
+  background: #eef0f6;
+}
+
+.thread-bar .btn-icon[aria-disabled="true"] {
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.4;
+  cursor: default;
+}
+
+.thread-position {
+  color: var(--muted);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The line before the button that closes the thread. */
+.thread-close {
+  position: relative;
+  margin-left: 14px;
+}
+
+.thread-close::before {
+  content: "";
+  position: absolute;
+  left: -11px;
+  top: 5px;
+  bottom: 5px;
+  width: 1px;
+  background: #dbe1ea;
+}
+
+html:not(.js) .thread-close {
+  display: none;
+}
+
+.thread-head h1 {
+  margin: 0 0 6px;
+  font-size: 24px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+/* The heading takes the focus when a thread opens; it is not something to operate. */
+.thread-head h1:focus,
+.ws-thread .error-page h1:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.thread-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.thread-facts > li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.customer-email {
+  color: var(--muted);
+}
+
+.thread-head .form-errors {
+  margin: 12px 0 0;
+}
+
+.banner,
+.unsent-draft {
+  margin: 16px var(--pad);
+  padding: 14px 16px;
+  border: 1px solid #c7d2fe;
+  border-radius: 9px;
+  background: var(--primary-soft);
+}
+
+.banner h2,
+.unsent-draft h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.banner p,
+.unsent-draft p {
+  max-width: 74ch;
+}
+
+.banner form {
+  margin: 0 0 10px;
+}
+
+.unsent-draft {
+  border-color: var(--border-strong);
+  background: var(--bg);
+}
+
+/* ---------- Previous conversations and activity ---------- */
+
+.previous-conversations,
+.activity {
+  padding: 0 var(--pad);
+  font-size: 14px;
+}
+
+.previous-conversations {
+  border-bottom: 1px solid var(--border);
+}
+
+.previous-conversations > summary,
+.activity > summary {
+  min-height: 44px;
+  padding: 11px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.activity > summary h2 {
+  display: inline;
+  margin: 0;
+  font-size: inherit;
+  letter-spacing: normal;
+}
+
+.previous-conversations > .helper {
+  margin: 0;
+}
+
+.previous-conversations-list,
+.timeline {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.previous-conversation-row {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.previous-conversation-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.previous-conversation-link {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.previous-conversation-link:hover {
+  color: var(--primary-strong);
+  text-decoration: underline;
+}
+
+.previous-conversation-meta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.previous-conversation-snippet {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  max-width: 100ch;
+  margin: 2px 0 0;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.timeline li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.timeline time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.timeline .timeline-section {
+  padding: 14px 0 6px;
+}
+
+.timeline-section h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+/* ---------- Messages ---------- */
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  padding: 4px 20px 4px var(--pad);
+  border-bottom: 1px solid var(--border);
+}
+
+.section-heading h2 {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: normal;
+}
+
+.message {
+  border-bottom: 1px solid var(--border);
+}
+
+.message > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.message > summary::-webkit-details-marker {
+  display: none;
+}
+
+.message-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px var(--pad);
+  font-size: 14px;
+}
+
+.message-header:hover {
+  background: var(--row-hover);
+}
+
+.message-header:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+.message-header > .badge,
+.message-time,
+.attachment-chip {
+  flex: none;
+}
+
+.message-from {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-address,
+.message-snippet,
+.message-recipients,
+.attachment-chip {
+  color: var(--muted);
+}
+
+.message:not([open]) .message-address,
+.message[open] .message-snippet {
+  display: none;
+}
+
+.message-snippet {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message[open] .message-from {
+  flex: 1;
+  max-width: none;
+}
+
+.message-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.message-recipients {
+  margin: -6px 0 0;
+  padding: 0 var(--pad) 8px;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+/* The email itself has a margin of 16px. */
+.email-frame {
+  display: block;
+  width: calc(100% - var(--pad) + 16px);
+  height: 170px;
+  min-height: 0;
+  margin-left: calc(var(--pad) - 16px);
+  frame-sizing: content-block-size;
+  border: 0;
+  background: #fff;
+}
+
+.message > .attachments {
+  margin: 0;
+  padding: 4px var(--pad) 20px;
+  font-size: 14px;
+}
+
+.remote-image-notice,
+.delivery-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0 var(--pad) 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--bg);
+  font-size: 14px;
+}
+
+.remote-image-notice p,
+.delivery-notice p {
+  flex: 1 1 16rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.delivery-notice form {
+  margin: 0;
+}
+
+.delivery-notice {
+  border-color: #fcd34d;
+  background: #fffbeb;
+}
+
+.delivery-notice-failed {
+  border-color: #fca5a5;
+  background: var(--danger-soft);
+}
+
+/* ---------- Reply ---------- */
+
+.reply-dock {
+  position: relative;
+  padding: 12px var(--pad) 14px;
+  border-top: 1px solid #dbe1ea;
+  background: #f8f9fc;
+}
+
+.reply-closed {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Only where the reply can be opened and closed; see below. */
+.reply-open,
+[data-close-reply] {
+  display: none;
+}
+
+.reply-open {
+  width: 100%;
+  max-width: 864px;
+  height: 44px;
+  padding: 0 16px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  color: #4b5a6b;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.reply-open:hover {
+  border-color: var(--muted);
+}
+
+.reply-card {
+  max-width: 864px;
+}
+
+.reply-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.reply-route {
+  margin: 0;
+  padding: 4px 0;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.reply-route strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.reply-card > .helper {
+  margin: 0 0 8px;
+}
+
+.reply-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+}
+
+.reply-recipients {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.reply-recipients label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+
+.reply-textarea {
+  min-height: 8.5rem;
+}
+
+.reply-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.reply-footer [data-draft-status] {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.reply-footer .btn-ghost {
+  margin-left: -14px;
+}
+
+/* While files are dragged over the page, the whole reply is the drop area. */
+.reply-dock[data-dropping]::after {
+  content: "Drop files here to attach them";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--primary);
+  background: rgba(238, 242, 255, 0.92);
+  color: var(--primary-strong);
+  font-size: 17px;
+  font-weight: 600;
+  pointer-events: none;
 }
 
 /* ---------- One panel at a time ---------- */
@@ -703,15 +1335,49 @@ html.js [data-inbox-results]:has(.bulk-actions[data-has-selection="true"]) {
     display: none;
   }
 
-  .ws-bar {
+  .ws-bar,
+  .thread-bar {
     position: sticky;
     top: 0;
     z-index: 20;
   }
 
-  .ws-thread {
-    max-width: 1120px;
-    margin: 0 auto;
+  /* So that a row that scrolls into view is not behind the bar. */
+  .thread-row {
+    scroll-margin: 130px 0 60px;
+  }
+
+  .thread-head {
+    display: contents;
+  }
+
+  .thread-bar {
+    padding-inline: max(var(--pad), env(safe-area-inset-left)) max(20px, env(safe-area-inset-right));
+    border-bottom: 1px solid #dbe1ea;
+  }
+
+  .thread-head > :not(.thread-bar) {
+    margin-inline: var(--pad);
+  }
+
+  .thread-head h1 {
+    margin-top: 16px;
+  }
+
+  .thread-facts {
+    padding-bottom: 14px;
+  }
+
+  .thread-scroll {
+    border-top: 1px solid var(--border);
+  }
+
+  .thread-close {
+    display: none;
+  }
+
+  .reply-dock {
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
   }
 }
 
@@ -733,19 +1399,20 @@ html.js [data-inbox-results]:has(.bulk-actions[data-has-selection="true"]) {
     min-height: 0;
   }
 
-  .workspace,
-  .ws-body,
+  .workspace-page .workspace,
+  .workspace-page .ws-body,
   .ws-list,
   .ws-scroll {
     flex: 1;
     min-height: 0;
   }
 
-  .ws-body {
+  .workspace-page .ws-body {
     display: flex;
   }
 
-  .ws-scroll {
+  .ws-scroll,
+  .workspace-page .thread-scroll {
     position: relative;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -757,23 +1424,90 @@ html.js [data-inbox-results]:has(.bulk-actions[data-has-selection="true"]) {
     border-right: 1px solid var(--border-strong);
   }
 
-  .ws-thread {
+  /* The heading and the reply stay where they are; the messages scroll in between. */
+  .workspace-page .ws-thread {
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .workspace-page [data-view="thread"] .ws-thread {
+    display: flex;
+  }
+
+  .workspace-page .thread-head,
+  .workspace-page .reply-dock {
+    flex: none;
+  }
+
+  .workspace-page .thread-scroll {
     flex: 1;
     min-height: 0;
-    padding: 20px 28px 28px;
+  }
+
+  /* The list is right there. */
+  .workspace-page .back-link {
+    display: none;
+  }
+
+  html.js .workspace-page .reply-dock:not([data-reply-open]) .reply-card {
+    display: none;
+  }
+
+  html.js .workspace-page .reply-dock:not([data-reply-open]) .reply-open {
+    display: block;
+  }
+
+  html.js .workspace-page [data-close-reply] {
+    display: inline-flex;
+  }
+
+  .workspace-page .reply-dock[data-reply-open],
+  html:not(.js) .workspace-page .reply-dock {
+    max-height: 60%;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
 
-  /* The list is right there. */
-  .workspace:not(.ws-solo) .back-link {
-    display: none;
+  .workspace-page .reply-dock[data-reply-open] .reply-footer {
+    position: sticky;
+    bottom: -14px;
+    margin-bottom: -14px;
+    padding: 10px 0 14px;
+    background: #f8f9fc;
   }
 
-  /* Without a list the thread keeps a readable width. */
-  .ws-solo .ws-thread > * {
-    max-width: 1120px;
-    margin-inline: auto;
+  .workspace-page .thread-head .form-errors {
+    max-height: 30vh;
+    overflow-y: auto;
+  }
+}
+
+/* ---------- Phones ---------- */
+
+@media (max-width: 768px) {
+  .ws-thread {
+    --pad: 16px;
+  }
+
+  .thread-bar {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .thread-actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .message-header {
+    flex-wrap: wrap;
+  }
+
+  .previous-conversation-head {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 
@@ -801,6 +1535,16 @@ html.js .workspace-page .flash-error {
   background: #7f1d1d;
 }
 
+html.js .workspace-page .flash a,
+html.js .workspace-page .flash a:hover {
+  color: inherit;
+}
+
+/* Above the bar for selected threads. */
+html.js .workspace-page:has(.bulk-actions[data-has-selection="true"]) .flash {
+  bottom: 88px;
+}
+
 html.js .workspace-page .flash-dismiss {
   flex: none;
   width: 32px;
@@ -814,5 +1558,9 @@ html.js .workspace-page .flash-dismiss {
     right: 12px;
     bottom: calc(84px + env(safe-area-inset-bottom));
     max-width: none;
+  }
+
+  html.js .workspace-page:has(.bulk-actions[data-has-selection="true"]) .flash {
+    bottom: calc(150px + env(safe-area-inset-bottom));
   }
 }

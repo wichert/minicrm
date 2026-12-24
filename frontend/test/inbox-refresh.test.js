@@ -63,6 +63,70 @@ describe("setupInboxAutoRefresh", () => {
 });
 
 describe("after htmx replaced the list", () => {
+  let swap;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    window.htmx = {};
+    page();
+    setupInboxAutoRefresh();
+    // As htmx does it: `from` asks for the list, which then holds these threads.
+    swap = (ids, from = document.querySelector("[data-inbox-results]"), during = () => {}) => {
+      const target = document.querySelector("[data-inbox-results]");
+      const detail = { elt: from, target };
+      const request = new CustomEvent("htmx:beforeRequest", { bubbles: true, cancelable: true, detail });
+      from.dispatchEvent(request);
+      if (request.defaultPrevented) {
+        return false;
+      }
+      during();
+      target.dispatchEvent(new CustomEvent("htmx:beforeSwap", { bubbles: true, detail }));
+      target.outerHTML = region(ids);
+      document.querySelector("[data-inbox-results]").dispatchEvent(new CustomEvent("htmx:afterSwap", { bubbles: true, detail }));
+      return true;
+    };
+  });
+
+  afterEach(() => {
+    delete window.htmx;
+    document.body.innerHTML = "";
+    vi.useRealTimers();
+  });
+
+  const link = (id) => document.querySelector(`[data-thread-row="${id}"] a.thread-link`);
+
+  it("refreshes while a row has the focus, and gives it back", () => {
+    link(B).focus();
+    link(B).closest("tr").setAttribute("data-last-open", "");
+    expect(swap([C, B, A])).toBe(true);
+    expect(document.activeElement).toBe(link(B));
+    expect(document.querySelector("[data-last-open]").dataset.threadRow).toBe(B);
+  });
+
+  it("does not move the focus to another thread when the row is gone", () => {
+    link(B).focus();
+    swap([A, C]);
+    expect(document.activeElement.id).toBe("main-content");
+  });
+
+  it("does not take the focus from where it went in the meantime", () => {
+    link(B).focus();
+    const search = document.querySelector("[name=q]");
+    swap([A, B], undefined, () => search.focus());
+    expect(document.activeElement).toBe(search);
+  });
+
+  it("starts at the top of another list, and stays in place for a refresh", () => {
+    const scroller = document.querySelector("[data-list-scroll]");
+    scroller.scrollTop = 300;
+    swap([A, B, C]);
+    expect(scroller.scrollTop).toBe(300);
+    swap([A, B, C], document.querySelector(".filter-inline"));
+    expect(scroller.scrollTop).toBe(0);
+  });
+});
+
+describe("the bulk selection", () => {
   it("restores the selection and reports the change once", () => {
     vi.useFakeTimers();
     window.htmx = {};

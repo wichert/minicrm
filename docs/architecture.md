@@ -148,14 +148,34 @@ The tabs, the selects, the search form and **Load older** request the same fragm
 | Close | back, or replace when the thread was loaded directly |
 | Change a filter | push in the list, replace next to a thread |
 
-So Back always closes the thread. `panel.js` sets up the scripts of a thread and removes their listeners when it makes way. Before that it saves the draft, and asks when that is impossible.
+So Back always closes the thread. Threads are loaded one at a time; when several are asked for quickly, only the last one shows. `panel.js` sets up the scripts of a thread and removes their listeners when it makes way. Before that it saves the draft, and asks when that is impossible.
 
-Mutating actions (transition, assign, reopen & merge, reply, bulk actions) stay ordinary `POST` forms with redirect-with-flash — server-side redirects, the `data-confirm` `<dialog>` flow, and CSRF protection all keep working unchanged.
+**Forms.** Mutating actions are ordinary `POST` forms that answer with a redirect and a notice, so they work without JavaScript, and CSRF protection and the `data-confirm` dialog apply to all of them. Those in the list (row menus, bulk actions) reload the page. `route.js` sends the ones in the open thread itself: `fetch` follows the redirect with the same headers and gets the panel fragment. Then:
+
+- The list is refreshed, also when it would normally wait.
+- When the answer is the same thread, `panel.js` replaces only the parts (`data-part`) that changed. Messages that are already on screen keep their frame, and stay open or closed.
+- A refusal (`413`, `422`) shows the panel with its errors and the text that was sent. Without an answer the panel stays as it is, with a notice that the action may not have been saved.
+- While a form is being sent or a thread is loaded again, the panel is `inert`: text typed then would disappear with the answer. Opening another thread waits for the answer.
+- Transitions that finish a thread go on to the next one; see [`workflow-and-threading.md`](./workflow-and-threading.md#moving-on-to-the-next-thread).
+
+**Keyboard (`keys.js`).** Shortcuts act on what is on screen: the open thread, or the row that has the focus.
+
+| Key | List | Thread open |
+|---|---|---|
+| `j` / `k` | Next / previous row | Next / previous thread |
+| `Enter`, `o` | Open | |
+| `r` | | Reply |
+| `c` / `s` | Complete / spam | Complete / spam |
+| `x` | Select | |
+| `/` | Search | Search |
+| `Esc` | Leave the row | Close the menu, then the reply, then the thread |
+
+Keys that are pressed inside an email do not reach the page, because its frame is sandboxed.
 
 **CSP constraint.** `script-src 'self'` forbids inline script and `eval`. htmx compiles trigger *filters* (`every 60s [cond]`) with `new Function`, so triggers are unconditional and behavioural gating is done in a `htmx:beforeRequest` listener that calls `event.preventDefault()` (see `frontend/src/inbox-refresh.js`, `isPaused()`). `htmx.config.allowEval` is therefore set to `false` in the `htmx-config` meta tag (`layout_header.html`).
 
 **No page copies in the browser.** The same meta tag turns off htmx's own history (`historyEnabled`, `historyCacheSize`), so pages with customer data are never stored in `localStorage`.
 
-**JavaScript layer (`frontend/src/` → `internal/web/static/app.js`).** Written as ES modules and bundled/minified by `esbuild` (`cd frontend && npm run build`). The bundle is committed and CI fails if it is stale. Modules: `inbox-refresh.js` (pause logic, selection restore across swaps, pull-to-refresh), `route.js` (opening and closing threads, browser history), `panel.js` (setup and clean-up of the open thread), `position.js` (place in the list), `draft.js` (reply draft autosave with revision/409 conflict handling), `selection.js` (bulk selection), `rows.js`, `tabs.js`, `chrome.js`, `frames.js` (sandboxed email iframe sizing), `keys.js` (keyboard navigation), `reply.js` (reply sheet). They are unit-tested with vitest + jsdom; see [`docs/testing.md`](./testing.md).
+**JavaScript layer (`frontend/src/` → `internal/web/static/app.js`).** Written as ES modules and bundled/minified by `esbuild` (`cd frontend && npm run build`). The bundle is committed and CI fails if it is stale. Modules: `inbox-refresh.js` (pause logic, selection restore across swaps, pull-to-refresh), `route.js` (opening and closing threads, browser history), `panel.js` (setup and clean-up of the open thread), `position.js` (place in the list), `draft.js` (reply draft autosave with revision/409 conflict handling), `selection.js` (bulk selection), `rows.js`, `tabs.js`, `chrome.js`, `frames.js` (sandboxed email iframe sizing), `keys.js` (keyboard navigation), `reply.js` (opening and closing the reply). They are unit-tested with vitest + jsdom; see [`docs/testing.md`](./testing.md).
 
 The reply editor is the one deliberate exception: a ProseMirror bundle (`frontend/editor.js` → `static/editor.js`) that hides a `<textarea>` and dispatches an `editorchange` event on the form, so `draft.js` and the reply form stay plain HTML controls.

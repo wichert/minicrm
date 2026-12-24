@@ -58,6 +58,7 @@ export function setupRowMenus(root = document) {
     }
     document.querySelectorAll("details[data-row-menu][open]").forEach((menu) => {
       const summary = menu.querySelector("summary");
+      event.preventDefault(); // Escape does one thing at a time; see keys.js.
       menu.open = false;
       if (summary) {
         summary.focus();

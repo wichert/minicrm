@@ -2,13 +2,14 @@
 
    The address bar always says what is on screen: /threads?<filters> for the list and
    /threads/{id}?<filters> for a thread. Opening a thread from the list adds a history entry
-   and switching to another one replaces it, so Back always closes the thread. Without
-   JavaScript, or on a page without a list, the same links load a page. */
+   and switching to another one replaces it, so Back always closes the thread. The forms of
+   the open thread are sent from here too, and their answer takes the place of the thread.
+   Without JavaScript, or on a page without a list, the same links and forms load a page. */
 
-import { showNotice, showSessionExpired } from "./chrome.js";
-import { refreshList } from "./inbox-refresh.js";
-import { draftWasSaved, leavePanel, mountPanel, unmountPanel } from "./panel.js";
-import { neighbourURL, updatePosition } from "./position.js";
+import { dismissConfirm, errorText, showNotice, showSessionExpired } from "./chrome.js";
+import { refreshList, replaceList } from "./inbox-refresh.js";
+import { draftWasSaved, leavePanel, mountPanel, unmountPanel, updatePanel } from "./panel.js";
+import { neighbours, neighbourURL, resetPosition, updatePosition } from "./position.js";
 import { clearSelection, resultsContainer } from "./selection.js";
 import { markCurrentRow, rowLink, sideBySide, threadPanel, threadRow, workspace } from "./workspace.js";
 
@@ -35,9 +36,15 @@ export function parseRoute({ pathname, search }) {
 export const routeURL = ({ id, query }) => (id ? `/threads/${id}` : "/threads") + query;
 
 let current = { id: null, query: "" }; // What is on screen.
+let target = null; // Where a running go() leads to.
 let turn = 0; // Only the last of several quick requests may change the page.
 let request = null;
+let submission = null; // A form that is being sent. Leaving the thread waits for the answer.
+let frozen = null; // The panel while its content must not change, and what had the focus.
+let flashShownAt = -Infinity;
 let listScroll = 0; // Of the page, while a thread covers the list.
+
+const samePlace = (a, b) => a.id === b.id && a.query === b.query;
 
 async function fetchPanel(url) {
   request = new AbortController();
@@ -59,7 +66,12 @@ export async function readPanel(response) {
   if (!panel) {
     throw new Error(`no panel in response with status ${response.status}`);
   }
-  return { panel, title: page.title, flash: page.getElementById("flash-region") };
+  return {
+    panel,
+    title: page.title,
+    flash: page.getElementById("flash-region"),
+    error: response.ok ? "" : errorText(page),
+  };
 }
 
 // Runs change() and keeps the row where it was on screen, or brings it into view.
@@ -80,36 +92,98 @@ function setView(view) {
   workspace().dataset.view = view;
 }
 
-export function showPanel({ panel, title, flash }) {
+function setBusy(busy) {
+  const panel = threadPanel();
+  if (busy) {
+    panel.setAttribute("aria-busy", "true");
+  } else {
+    panel.removeAttribute("aria-busy");
+  }
+}
+
+// A thread that opens right after an action must not take away what the action said.
+function showFlash(flash) {
+  const recent = performance.now() - flashShownAt < 3000;
+  if (!flash || (recent && !flash.firstElementChild)) {
+    return;
+  }
+  flashShownAt = flash.firstElementChild ? performance.now() : -Infinity;
+  document.getElementById("flash-region").replaceWith(document.adoptNode(flash));
+}
+
+// Returns a function that finds the control that has the focus now in another panel.
+function rememberFocus(panel) {
+  const active = document.activeElement;
+  if (!active || !panel.contains(active)) {
+    return () => null;
+  }
+  const button = ["data-next-thread", "data-previous-thread"].find((name) => active.hasAttribute(name));
+  const { id } = active;
+  return (next) => (button ? next.querySelector(`[${button}]`) : (id && document.getElementById(id)) || null);
+}
+
+/* While the server works on the open thread, its answer will replace what is on screen.
+   Text that is typed in the meantime would be lost, so nothing can be typed. */
+function freeze() {
+  const panel = threadPanel();
+  frozen = { panel, active: document.activeElement, findFocus: rememberFocus(panel) };
+  panel.inert = true;
+}
+
+function thaw() {
+  if (!frozen) {
+    return;
+  }
+  const { panel, active } = frozen;
+  frozen = null;
+  panel.inert = false;
+  if (panel.contains(active)) {
+    active.focus({ preventScroll: true });
+  }
+}
+
+export function showPanel({ panel, title, flash }, { sent = false } = {}) {
   const old = threadPanel();
-  const fromList = workspace().dataset.view === "list";
-  const focused = ["data-next-thread", "data-previous-thread"].find((name) => document.activeElement?.hasAttribute(name));
-  if (fromList) {
+  const same = Boolean(panel.dataset.threadId) && old.dataset.threadId === panel.dataset.threadId;
+  const findFocus = frozen?.findFocus || rememberFocus(old);
+  frozen = null;
+  old.inert = false;
+  setBusy(false);
+  if (workspace().dataset.view === "list") {
     listScroll = window.scrollY;
     clearSelection();
   }
   unmountPanel();
-  keepInPlace(threadRow(panel.dataset.threadId), () => {
-    old.replaceWith(document.adoptNode(panel));
-    setView("thread");
+  if (same) {
+    updatePanel(old, panel, { keepReplyOpen: !sent });
     markCurrentRow();
-  });
-  if (flash) {
-    document.getElementById("flash-region").replaceWith(document.adoptNode(flash));
+  } else {
+    keepInPlace(threadRow(panel.dataset.threadId), () => {
+      old.replaceWith(document.adoptNode(panel));
+      setView("thread");
+      markCurrentRow();
+    });
+    if (!sideBySide()) {
+      window.scrollTo(0, 0);
+    }
+    document.querySelectorAll("[data-last-open]").forEach((row) => row.removeAttribute("data-last-open"));
   }
+  showFlash(flash);
   document.title = title;
-  if (!sideBySide()) {
-    window.scrollTo(0, 0);
-  }
-  document.querySelectorAll("[data-last-open]").forEach((row) => row.removeAttribute("data-last-open"));
-  mountPanel(panel);
+  const shown = threadPanel();
+  mountPanel(shown);
   updatePosition();
-  // Focus moves out of the list: as long as it stays there, the list does not refresh.
-  const target = (focused && panel.querySelector(`[${focused}]`)) || panel.querySelector("[data-thread-heading], h1");
-  if (target && !target.hasAttribute("tabindex") && target.tagName === "H1") {
-    target.tabIndex = -1;
+  if (sent) {
+    Array.from(shown.querySelectorAll("details.message")).pop()?.scrollIntoView({ block: "nearest" });
   }
-  target?.focus({ preventScroll: true });
+  if (same && shown.contains(document.activeElement)) {
+    return; // The part with the focus did not change.
+  }
+  const heading = findFocus(shown) || shown.querySelector("[data-thread-heading], h1");
+  if (heading?.tagName === "H1") {
+    heading.tabIndex = -1;
+  }
+  heading?.focus({ preventScroll: true });
 }
 
 function showList() {
@@ -120,21 +194,30 @@ function showList() {
     const empty = threadPanel().cloneNode(false);
     empty.removeAttribute("data-thread-id");
     empty.removeAttribute("aria-busy");
+    empty.inert = false;
     threadPanel().replaceWith(empty);
     setView("list");
     markCurrentRow();
   });
   document.title = workspace().dataset.listTitle;
   if (!sideBySide()) {
-    window.scrollTo(0, listScroll);
-    row?.scrollIntoView({ block: "nearest" });
+    const top = listScroll;
+    const scroll = () => {
+      window.scrollTo(0, top);
+      row?.scrollIntoView({ block: "nearest" });
+    };
+    scroll();
+    // The browser puts its own idea of the scroll position back after popstate.
+    window.requestAnimationFrame(scroll);
   }
   listScroll = 0;
   row?.setAttribute("data-last-open", "");
   (row ? rowLink(row) : document.getElementById("main-content"))?.focus({ preventScroll: true });
 }
 
-function setFilterFields(query) {
+// Shows the filters of the list in the form. Text in the search field that was not
+// submitted yet stays, unless the operator went back to another list.
+function setFilterFields(query, { search = true } = {}) {
   const values = new URLSearchParams(query);
   document.querySelectorAll(".filter-inline [name]").forEach((field) => {
     const value = values.get(field.name) || "";
@@ -143,7 +226,7 @@ function setFilterFields(query) {
       if (field.selectedIndex < 0) {
         field.selectedIndex = 0;
       }
-    } else {
+    } else if (search || field.type === "hidden") {
       field.value = value;
       field.defaultValue = value;
     }
@@ -152,71 +235,119 @@ function setFilterFields(query) {
 
 function loadList(query) {
   setFilterFields(query);
-  window.htmx?.ajax("GET", `/threads${query}`, { target: "#inbox-results-region", swap: "outerHTML" });
+  listScroll = 0;
+  replaceList(`/threads${query}`);
+}
+
+// Puts the address of what is on screen back, when the browser already changed it.
+function restoreAddress() {
+  const address = parseRoute(window.location);
+  if (samePlace(address, current)) {
+    return;
+  }
+  if (current.id && !address.id) {
+    window.history.pushState({ openedFromList: true }, "", routeURL(current));
+  } else {
+    window.history.replaceState(window.history.state, "", routeURL(current));
+  }
+}
+
+// Stops a thread that is being opened or closed.
+function cancel() {
+  turn++;
+  request?.abort();
+  if (target) {
+    target = null;
+    setBusy(false);
+    markCurrentRow();
+  }
 }
 
 /* Shows the thread or the list that `next` stands for. commit() updates the browser's
-   history, once it is certain that the page changes. Resolves to false when it did not. */
-async function go(next, commit) {
-  const mine = ++turn;
-  request?.abort();
-  const reload = next.id !== null && next.id === current.id;
+   history, once it is certain that the page changes. Without it, the browser already did.
+   Resolves to false when the page did not change. */
+async function go(next, commit = () => {}) {
+  cancel();
+  const mine = turn;
   let page = null;
-  if (reload && !(await leavePanel())) {
-    return false;
-  }
-  if (next.id) {
-    markCurrentRow(next.id);
-    threadPanel().setAttribute("aria-busy", "true");
-    try {
-      page = await fetchPanel(routeURL(next));
-    } catch (error) {
-      if (error.name !== "AbortError") {
-        showNotice({ kind: "error", message: "The thread could not be opened. Check your connection and try again." });
-      }
-    }
-    if (page?.expired) {
-      showSessionExpired();
-      page = null;
-    }
-  }
   const stay = () => {
     if (mine === turn) {
-      threadPanel().removeAttribute("aria-busy");
-      markCurrentRow();
+      cancel();
+      restoreAddress();
     }
     return false;
   };
-  if (mine !== turn || (next.id && !page)) {
-    return stay();
-  }
-  if (!reload && !(await leavePanel())) {
-    return stay();
-  }
+  target = next;
+  await submission;
   if (mine !== turn) {
     return false;
   }
-  const saved = draftWasSaved();
-  commit();
-  const queryChanged = next.query !== current.query;
-  current = next;
-  if (page) {
-    showPanel(page);
-  } else {
-    showList();
+  const { query } = current;
+  const reload = next.id !== null && next.id === current.id;
+  if (reload) {
+    freeze();
   }
-  if (queryChanged) {
-    loadList(next.query);
-  } else if (saved) {
-    refreshList({ force: true });
+  try {
+    if (reload && !(await leavePanel())) {
+      return stay();
+    }
+    if (next.id && mine === turn) {
+      markCurrentRow(next.id);
+      setBusy(true);
+      try {
+        page = await fetchPanel(routeURL(next));
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          showNotice({ kind: "error", message: "The thread could not be opened. Check your connection and try again." });
+        }
+      }
+      if (page?.expired) {
+        showSessionExpired();
+        page = null;
+      }
+      if (!page) {
+        return stay();
+      }
+    }
+    if (mine !== turn || (!reload && !(await leavePanel()))) {
+      return stay();
+    }
+    if (mine !== turn) {
+      return false;
+    }
+    if (current.query !== query) {
+      next.query = current.query; // Filters that were chosen in the meantime.
+    }
+    const saved = draftWasSaved();
+    const queryChanged = next.query !== current.query;
+    commit();
+    target = null;
+    current = next;
+    if (page) {
+      showPanel(page);
+    } else {
+      showList();
+    }
+    restoreAddress();
+    if (queryChanged) {
+      loadList(next.query);
+    } else if (saved) {
+      refreshList({ force: true });
+    }
+    return true;
+  } finally {
+    if (reload) {
+      thaw();
+    }
   }
-  return true;
 }
 
 export function openThread(href) {
   const next = parseRoute(new URL(href, window.location.href));
   return go(next, () => {
-    if (current.id) {
+    // After Back was pressed the address is already that of the list, also when the thread
+    // is still there because its draft is being saved.
+    if (parseRoute(window.location).id) {
       window.history.replaceState(window.history.state, "", routeURL(next));
     } else {
       window.history.pushState({ openedFromList: true }, "", routeURL(next));
@@ -234,14 +365,100 @@ export function closeThread() {
 }
 
 // Loads the open thread again, for example after pulling down on a phone.
-export const reloadThread = () => go({ ...current }, () => {});
+export const reloadThread = () => go({ ...current });
 
 export const threadIsOpen = () => current.id !== null;
 
-async function onPopState() {
+// Sends a form of the open thread and shows the answer in its place.
+async function send(form) {
+  cancel();
+  const reply = form.matches("[data-draft-url]");
+  const stay = (message) => {
+    cancel(); // A problem has to be read, also by someone who was already leaving.
+    setBusy(false);
+    thaw();
+    restoreAddress();
+    if (message) {
+      showNotice({ kind: "error", message });
+    }
+    if (reply) {
+      form.dispatchEvent(new Event("submitfailed"));
+    } else {
+      form.reset(); // An assignee that was not saved must not look saved.
+    }
+  };
+  const body = new FormData(form);
+  freeze();
+  if (!reply && !(await leavePanel())) {
+    return stay();
+  }
+  if (form.hasAttribute("data-advance")) {
+    const { next, previous } = neighbours();
+    body.set("next_thread_id", (next || previous)?.dataset.threadRow || "");
+  }
+  setBusy(true);
+  let page;
+  let status;
+  try {
+    const response = await window.fetch(form.getAttribute("action"), {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "HX-Request": "true" },
+      body: form.enctype === "multipart/form-data" ? body : new URLSearchParams(body),
+    });
+    status = response.status;
+    page = await readPanel(response);
+  } catch {
+    refreshList({ force: true });
+    return stay("There was no answer, so this may not have been saved. Check your connection and the thread before you try again.");
+  }
+  if (page.expired) {
+    stay();
+    showSessionExpired();
+    return;
+  }
+  const id = page.panel.dataset.threadId;
+  if (page.error && !id && status !== 404) {
+    return stay(page.error);
+  }
+  if (status < 400) {
+    refreshList({ force: true });
+  } else {
+    cancel();
+  }
+  if (!id && status < 400) {
+    showFlash(page.flash);
+    unmountPanel(); // The thread was handled, so there is no draft left to save.
+    thaw();
+    if (!target) {
+      closeThread();
+    }
+    return;
+  }
+  if (id) {
+    current = { ...current, id };
+  }
+  if (!target) {
+    restoreAddress();
+  }
+  showPanel(page, { sent: reply && status < 400 });
+}
+
+export function submitForm(form) {
+  if (!submission) {
+    submission = send(form).finally(() => {
+      submission = null;
+    });
+  }
+  return submission;
+}
+
+function onPopState() {
+  dismissConfirm(); // Whatever it asked was about the page that is going away.
   const next = parseRoute(window.location);
-  if (next.id === current.id && next.query === current.query) {
-    return; // Only the #fragment changed.
+  if (samePlace(next, current)) {
+    cancel(); // Back again before anything happened, or only the #fragment changed.
+    return;
   }
   if (current.id && !next.id) {
     // Back to the list, with the filters that were chosen while the thread was open.
@@ -249,30 +466,32 @@ async function onPopState() {
     window.history.replaceState(window.history.state, "", routeURL(next));
   }
   if (!next.id && !current.id) {
+    cancel();
     current = next;
     loadList(next.query);
     return;
   }
-  const before = turn + 1;
-  if (!(await go(next, () => {})) && turn === before) {
-    // Back cannot be stopped, so put the address of what is still on screen back.
-    if (current.id) {
-      window.history.pushState({ openedFromList: true }, "", routeURL(current));
-    } else {
-      window.history.replaceState(null, "", routeURL(current));
-    }
-  }
+  go(next);
 }
+
+// The filters that the list on screen was made with.
+const shownQuery = () => listQuery(new URL(resultsContainer().getAttribute("hx-get"), window.location.href).search);
 
 // Called after every change of the list. New filters belong in the address bar.
 export function listChanged() {
-  const query = listQuery(new URL(resultsContainer().getAttribute("hx-get"), window.location.href).search);
+  const query = shownQuery();
   if (query !== current.query) {
     current = { ...current, query };
-    if (current.id) {
-      window.history.replaceState(window.history.state, "", routeURL(current));
-    } else {
-      window.history.pushState(null, "", routeURL(current));
+    setFilterFields(query, { search: false });
+    resetPosition();
+    listScroll = 0;
+    // While a thread is being opened or closed, go() brings the address up to date.
+    if (target === null) {
+      if (current.id) {
+        window.history.replaceState(window.history.state, "", routeURL(current));
+      } else {
+        window.history.pushState(null, "", routeURL(current));
+      }
     }
   }
   updatePosition();
@@ -282,10 +501,11 @@ export function setupRoute() {
   if (!workspace() || !resultsContainer() || !window.htmx) {
     return;
   }
-  current = parseRoute(window.location);
-  if (current.id) {
+  // The panel says which thread is open: the address can be that of a form.
+  const id = threadPanel().dataset.threadId || null;
+  current = { id, query: id ? shownQuery() : parseRoute(window.location).query };
+  if (id) {
     // A link without filters shows the list the operator looked at last.
-    current.query = listQuery(new URL(resultsContainer().getAttribute("hx-get"), window.location.href).search);
     window.history.replaceState(window.history.state, "", routeURL(current));
   }
   updatePosition();
@@ -308,6 +528,14 @@ export function setupRoute() {
         openThread(url);
       }
     }
+  });
+  document.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (event.defaultPrevented || form.method !== "post" || !threadPanel()?.contains(form)) {
+      return;
+    }
+    event.preventDefault();
+    submitForm(form);
   });
   window.addEventListener("popstate", onPopState);
 }

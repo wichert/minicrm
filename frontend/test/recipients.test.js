@@ -1,20 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 import { setupReplyRecipients } from "../src/recipients.js";
-import { setupReplySheet } from "../src/reply.js";
+import { setupReply } from "../src/reply.js";
+import { replyDock } from "./helpers.js";
 
 function setup() {
   document.body.innerHTML = `
-    <button class="reply-sticky-bar"></button>
-    <section class="reply-card">
+    <section class="reply-dock" data-reply>${replyDock(`
       <form class="reply-form">
         <input type="checkbox" name="recipient" value="ann@client.com">
         <input type="checkbox" name="recipient" value="bob@client.com" checked>
         <textarea name="body_text" required>Hello</textarea>
         <button type="submit">Send</button>
-      </form>
+      </form>`)}
     </section>`;
   const form = document.querySelector("form");
-  setupReplySheet();
+  setupReply();
   setupReplyRecipients();
   const submitted = vi.fn((event) => event.preventDefault());
   form.addEventListener("submit", submitted);

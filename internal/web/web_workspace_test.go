@@ -216,8 +216,8 @@ func TestThreadPageWithoutList(t *testing.T) {
 // route.js updates the address bar.
 func TestListControlsNextToThread(t *testing.T) {
 	router, openID, _, _ := workspaceStore(t)
-	const query = "?status=new&sort=longest_waiting&account=support&q=thread"
-	const escaped = "?status=new&amp;sort=longest_waiting&amp;account=support&amp;q=thread"
+	const query = "?status=new&account=support&q=thread&sort=longest_waiting"
+	const escaped = "?status=new&amp;account=support&amp;q=thread&amp;sort=longest_waiting"
 	const tab = "/threads?status=in_progress&amp;account=support&amp;q=thread&amp;sort=longest_waiting"
 	for _, path := range []string{"/threads", "/threads/" + openID.String()} {
 		list := listSection(t, getPage(t, router, path+query))

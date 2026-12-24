@@ -17,13 +17,10 @@ export function setupFilterAutoSubmit() {
   });
 }
 
-export function setupAutoSubmit(root = document) {
+// requestSubmit() sends the submit event, so that route.js can keep the page.
+export function setupAutoSubmit(root = document, signal) {
   root.querySelectorAll("[data-auto-submit]").forEach((el) => {
-    el.addEventListener("change", () => {
-      if (el.form) {
-        el.form.submit();
-      }
-    });
+    el.addEventListener("change", () => el.form?.requestSubmit(), { signal });
   });
 }
 
@@ -71,7 +68,7 @@ export function showSessionExpired() {
   });
 }
 
-export function setupMessageToggle(root = document) {
+export function setupMessageToggle(root = document, signal) {
   root.querySelectorAll("[data-toggle-messages]").forEach((button) => {
     button.addEventListener("click", () => {
       const expand = button.getAttribute("aria-pressed") !== "true";
@@ -86,11 +83,17 @@ export function setupMessageToggle(root = document) {
           all[all.length - 1].open = true;
         }
       }
-    });
+    }, { signal });
   });
 }
 
+// The message of an error that the server sent as a page or in the place of a thread.
+export const errorText = (page) => page.querySelector(".error-page p:not(.error-code)")?.textContent || "";
+
 let settleConfirm = null;
+
+// Closes the question that is on screen, as if the answer was "no".
+export const dismissConfirm = () => document.querySelector("#confirm-dialog[open]")?.close();
 
 /* Asks a question in the page's dialog and resolves to the answer. Closing the dialog in
    any way counts as "no", and so does a browser without <dialog>. */

@@ -17,8 +17,8 @@
 import { resultsContainer, rerenderSelection, setupBulkForm } from "./selection.js";
 import { setupRowLinks, setupRowMenus } from "./rows.js";
 import { setupTabStrips } from "./tabs.js";
-import { markCurrentRow, threadPanel } from "./workspace.js";
-import { showNotice, showSessionExpired } from "./chrome.js";
+import { markCurrentRow, rowLink, sideBySide, threadPanel, threadRow, threadRows, workspace } from "./workspace.js";
+import { errorText, showNotice, showSessionExpired } from "./chrome.js";
 
 export function hasPendingInlineEdit(doc = document) {
   const active = doc.activeElement;
@@ -42,7 +42,8 @@ export function hasPendingInlineEdit(doc = document) {
 
 /* A swap must never destroy work in progress. Pause while the tab is hidden,
    text is selected, a row menu or confirm dialog is open, any thread checkbox is
-   checked, focus is inside the results region, or an inline edit is dirty. */
+   checked, a control in the results region has the focus, or an inline edit is dirty. The
+   link of a row is not work in progress: it gets the focus back after the swap. */
 export function isPaused(doc = document, win = window) {
   if (doc.visibilityState === "hidden") {
     return true;
@@ -62,7 +63,7 @@ export function isPaused(doc = document, win = window) {
   }
   const results = resultsContainer();
   // Never yank the DOM out from under a focused row action or menu trigger.
-  if (results && results.contains(doc.activeElement)) {
+  if (results && results.contains(doc.activeElement) && !doc.activeElement.matches("a.thread-link")) {
     return true;
   }
   return hasPendingInlineEdit(doc);
@@ -85,19 +86,53 @@ export function formatAgo(ms) {
   return "Updated " + hours + "h ago";
 }
 
-let forced = false;
+// Why the region itself asks for a list: "poll" waits for a good moment, "refresh" does not,
+// and "new" is another list.
+let reason = "poll";
+let loading = 0; // Requests for the list that are running.
+let again = false;
 
 /* Loads the list again, unless that would destroy work in progress. After an action the
-   list is known to be out of date, so then force skips that check. */
+   list is known to be out of date, so then force skips that check. An answer that is still
+   on its way may be from before the action, so then the list loads once more after it. */
 export function refreshList({ force = false } = {}) {
   const region = resultsContainer();
   if (!region || !window.htmx || (!force && isPaused())) {
     return false;
   }
-  forced = force;
+  if (force && loading > 0) {
+    again = true;
+    return true;
+  }
+  reason = force ? "refresh" : "poll";
   window.htmx.trigger(region, "refresh");
-  forced = false;
+  reason = "poll";
   return true;
+}
+
+/* Loads another list, for example after Back. It takes the place of any request that is
+   running: those belong to the filters that are no longer wanted. */
+export function replaceList(url) {
+  const region = resultsContainer();
+  if (!region || !window.htmx) {
+    return;
+  }
+  again = false;
+  window.htmx.trigger(region, "htmx:abort");
+  reason = "new";
+  window.htmx.ajax("GET", url, { source: region, target: region, swap: "outerHTML" });
+  reason = "poll";
+}
+
+// The thread whose row holds the element.
+const threadOf = (element) => element?.closest("[data-thread-row]")?.dataset.threadRow;
+
+// A tab, filter, search or page starts at the top. A refresh stays where it is.
+function scrollToTop() {
+  document.querySelector("[data-list-scroll]").scrollTop = 0;
+  if (!sideBySide() && workspace().dataset.view === "list") {
+    window.scrollTo(0, 0);
+  }
 }
 
 export function setupInboxAutoRefresh(onChange = () => {}) {
@@ -112,6 +147,11 @@ export function setupInboxAutoRefresh(onChange = () => {}) {
   let selectionMode = null;
   let pendingSelection = null;
   let tabHadFocus = false;
+  let listHadFocus = false;
+  let focusedThread = null;
+  let lastOpen = null;
+  let newList = false; // The operator asked for another list, instead of a refresh.
+  let afterAction = false; // Something was done, which can move a thread in the list.
 
   function paintStatus() {
     if (!statusEl) {
@@ -147,6 +187,17 @@ export function setupInboxAutoRefresh(onChange = () => {}) {
     setupBulkForm(region);
     setupTabStrips();
     markCurrentRow();
+    threadRow(lastOpen)?.setAttribute("data-last-open", "");
+    if (newList) {
+      scrollToTop();
+    } else if (afterAction && sideBySide()) {
+      threadRow(threadPanel()?.dataset.threadId)?.scrollIntoView({ block: "nearest" });
+    }
+    if (listHadFocus && !document.activeElement?.matches("a, button, input, select, textarea, [contenteditable]")) {
+      // Never another row than before: a shortcut would then act on the wrong thread.
+      const row = newList ? threadRows()[0] : threadRow(focusedThread);
+      (row ? rowLink(row) : document.getElementById("main-content"))?.focus({ preventScroll: true });
+    }
     rerenderSelection();
     onChange();
   }
@@ -181,7 +232,7 @@ export function setupInboxAutoRefresh(onChange = () => {}) {
       }
       // Only a refresh in the background waits. Whoever changes a filter, a tab or the
       // page wants the list to change.
-      if (elt === region ? !forced && isPaused() : document.querySelector("dialog[open]")) {
+      if (elt === region ? reason === "poll" && isPaused() : document.querySelector("dialog[open]")) {
         event.preventDefault();
         return;
       }
@@ -189,7 +240,30 @@ export function setupInboxAutoRefresh(onChange = () => {}) {
       // htmx swaps the element's subtree wholesale, so this is the only chance.
       pendingSelection = checkedThreadIDs();
       selectionMode = region.getAttribute("data-selection-mode");
+      newList = elt !== region || reason === "new";
+      afterAction = reason === "refresh";
       tabHadFocus = Boolean(document.activeElement?.closest("#inbox-tabs"));
+    });
+    // As late as possible, because the focus can move while the list loads.
+    document.body.addEventListener("htmx:beforeSwap", (event) => {
+      const region = resultsContainer();
+      if (event.detail.target !== region) {
+        return;
+      }
+      listHadFocus = region.contains(document.activeElement);
+      focusedThread = threadOf(document.activeElement);
+      lastOpen = threadOf(region.querySelector("[data-last-open]"));
+    });
+    const isList = (event) => event.detail.target?.matches?.("[data-inbox-results]");
+    document.body.addEventListener("htmx:beforeSend", (event) => {
+      loading += isList(event) ? 1 : 0;
+    });
+    document.body.addEventListener("htmx:afterRequest", (event) => {
+      loading = Math.max(0, loading - (isList(event) ? 1 : 0));
+      if (again && loading === 0) {
+        again = false;
+        setTimeout(() => refreshList({ force: true }), 0); // htmx finishes this request first.
+      }
     });
     const failed = (event) => {
       if (event.detail.target !== resultsContainer()) {
@@ -197,8 +271,10 @@ export function setupInboxAutoRefresh(onChange = () => {}) {
       }
       if (event.detail.xhr?.status === 401) {
         showSessionExpired();
-      } else if (event.detail.elt !== resultsContainer()) {
-        showNotice({ kind: "error", message: "The list could not be loaded. Check your connection and try again." });
+      } else if (newList) {
+        const answer = new DOMParser().parseFromString(event.detail.xhr?.responseText || "", "text/html");
+        const message = errorText(answer) || "The list could not be loaded. Check your connection and try again.";
+        showNotice({ kind: "error", message });
       }
     };
     document.body.addEventListener("htmx:responseError", failed);
@@ -232,6 +308,16 @@ export function setupInboxAutoRefresh(onChange = () => {}) {
     });
   }
   setupSearch();
+  // htmx takes every click on these links, also one that asks for a new browser tab.
+  document.addEventListener(
+    "click",
+    (event) => {
+      if ((event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) && event.target.closest("a[hx-get]")) {
+        event.stopPropagation();
+      }
+    },
+    true
+  );
 
   paintStatus();
   // The 60s poll itself is htmx's (hx-trigger="every 60s" in the markup); this

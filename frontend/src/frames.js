@@ -99,13 +99,13 @@ export function setupEmailFrames(root = document, signal) {
       } catch {
         button.textContent = "Could not load images";
       }
-    });
+    }, { signal });
   });
 
   root.querySelectorAll(".email-frame").forEach((frame) => {
     frame.addEventListener("load", () => {
       observeEmailFrame(frame);
-    });
+    }, { signal });
     if (frame.contentDocument && frame.contentDocument.readyState === "complete") {
       observeEmailFrame(frame);
     }
@@ -118,7 +118,7 @@ export function setupEmailFrames(root = document, signal) {
           observeEmailFrame(frame);
         });
       }
-    });
+    }, { signal });
   });
 
   window.addEventListener("resize", () => {

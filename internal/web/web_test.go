@@ -1277,14 +1277,13 @@ func TestThreadDetailSemanticsAndNoInlineStyles(t *testing.T) {
 		`data-confirm=`,
 		`>Unassigned<`,
 		`data-auto-submit`,
-		`>Assign to me<`,
+		`>Admin User (me)</option>`,
 		`Back to threads`,
-		`<details class="card message message-inbound" open>`,
+		`<details class="message message-inbound" data-email="` + emailID.String() + `" open>`,
 		`sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"`,
-		`From</dt><dd>Customer Support &lt;support@example.com&gt;`,
-		`reply-context-details`,
-		`data-open-reply-sheet`,
-		`data-close-reply-sheet`,
+		`From <strong>Customer Support</strong> &lt;support@example.com&gt;`,
+		`data-open-reply`,
+		`data-close-reply`,
 		`>Customer<`,
 	} {
 		if !strings.Contains(body, want) {
@@ -1793,7 +1792,7 @@ func TestReplyValidationErrorRenderedOnceNextToField(t *testing.T) {
 	if got := strings.Count(body, message); got != 1 {
 		t.Fatalf("expected the reply error exactly once, got %d: %s", got, body)
 	}
-	replyCard := strings.Index(body, `class="card reply-card"`)
+	replyCard := strings.Index(body, `class="reply-card"`)
 	errorIndex := strings.Index(body, message)
 	if replyCard < 0 || errorIndex < replyCard {
 		t.Fatalf("expected the reply error inside the reply card: %s", body)
@@ -3190,34 +3189,27 @@ func TestReplySendsExactlyOneAppendToSentJob(t *testing.T) {
 	}
 }
 
-func TestReplyContextDetailsRenderOpenForDesktopParity(t *testing.T) {
+// The reply starts closed, and open when the server has something to say about it.
+func TestReplyOpensWithItsErrors(t *testing.T) {
 	_, store, router, _, _ := buildAccountTestServer(t)
 	threadID := uuid.New()
 	store.threads[threadID] = sqlc.Thread{
 		ID: threadID, AccountID: "support", Status: sqlc.ThreadStatusNew, CustomerName: "Bob", CustomerEmail: "bob@customer.example",
 		LastMessageAt: time.Now().UTC(),
 	}
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/threads/"+threadID.String(), nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
-	}
-	body := rec.Body.String()
-	if !strings.Contains(body, `<details class="reply-context-details" open>`) {
-		t.Fatalf("expected reply-context-details rendered open: %s", body)
-	}
-	// Draft textarea must survive a rejected send (sheet open/close keeps the card mounted).
-	form := url.Values{"body_text": {"   "}}
-	req := httptest.NewRequest(http.MethodPost, "/threads/"+threadID.String()+"/reply", strings.NewReader(form.Encode()))
+	path := "/threads/" + threadID.String()
+	body := getPage(t, router, path)
+	wantAll(t, "thread", body, `class="reply-card"`, `data-open-reply aria-controls="reply-card" aria-expanded="false"`)
+	wantNone(t, "thread", body, "data-reply-open")
+
+	req := httptest.NewRequest(http.MethodPost, path+"/reply", strings.NewReader(url.Values{"body_text": {"   "}}.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec2 := httptest.NewRecorder()
-	router.ServeHTTP(rec2, req)
-	if rec2.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("expected 422, got %d", rec2.Code)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422, got %d", rec.Code)
 	}
-	if !strings.Contains(rec2.Body.String(), `class="card reply-card"`) {
-		t.Fatalf("expected reply card still rendered after failed send: %s", rec2.Body.String())
-	}
+	wantAll(t, "rejected reply", rec.Body.String(), `class="reply-card"`, "data-reply data-reply-open", `aria-expanded="true"`)
 }
 
 // W-rows: the pane's compact age must reuse ThreadAgeBadge's buckets — it is a

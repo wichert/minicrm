@@ -7,6 +7,8 @@
    The form submits those itself, so a reply never goes out without a file that
    is on the list. Without JavaScript the plain multi-file input still works. */
 
+import { openReply } from "./reply.js";
+
 const DROP_IDLE_MS = 500;
 const THUMB_PX = 80; // Twice the displayed size, for high-density screens.
 
@@ -64,7 +66,7 @@ export function setupReplyAttachments(root = document, fetchImpl = (...args) => 
     return;
   }
   const form = field.closest("form");
-  const dropTarget = field.closest(".reply-card") || form;
+  const dropTarget = field.closest("[data-reply]") || form;
   const input = field.querySelector("input[type=file]");
   const list = field.querySelector("[data-attachment-list]");
   const status = field.querySelector("[data-attachment-status]");
@@ -116,6 +118,7 @@ export function setupReplyAttachments(root = document, fetchImpl = (...args) => 
       return; // Rendered by the server.
     }
     entry.card.toggleAttribute("data-uploading", Boolean(entry.uploading)); // draft.js waits for it.
+    entry.card.toggleAttribute("data-upload-failed", Boolean(entry.failed));
     const state = entry.uploading ? "Uploading…" : entry.failed ? "Not saved in the draft" : formatSize(entry.size);
     entry.card.querySelector(".attachment-sub").textContent = `${kindLabel(entry.file)} · ${state}`;
   }
@@ -244,7 +247,7 @@ export function setupReplyAttachments(root = document, fetchImpl = (...args) => 
   form.addEventListener("draftdiscarded", () => update([]));
   form.querySelector("[data-save-draft]")?.addEventListener("click", retry);
 
-  // Files can be dropped anywhere on the reply card. Elsewhere on the page a drop
+  // Files can be dropped anywhere on the reply, also when it is closed. Elsewhere on the page a drop
   // is ignored, because the browser would leave the page to open the file.
   // Capturing on window comes before the rich-text editor's own drop handling.
   let idle;
@@ -285,6 +288,7 @@ export function setupReplyAttachments(root = document, fetchImpl = (...args) => 
       const isFolder = (index) => Boolean(items[index]?.webkitGetAsEntry?.()?.isDirectory);
       const dropped = Array.from(event.dataTransfer.files);
       const added = dropped.filter((_, index) => !isFolder(index));
+      openReply({ focus: false });
       add(added, added.length < dropped.length ? "Folders can’t be attached. Add the files inside them instead." : "");
     },
     { capture: true, signal }

@@ -335,22 +335,17 @@ func sanitizeInboxBackURL(raw, requestHost string) string {
 // (including the before/id pagination cursor); every other key is dropped. In
 // particular it never carries nolist=1 into pane row links (it would hide the
 // pane on the next click) or a stray thread= (the link's own ?thread= must win).
-// Filtering keeps the original parameter order so round-tripped URLs stay stable.
+// The same filters always give the same result, as listQuery does in route.js: a form sends
+// empty fields and links do not, and the session is only saved when the filters changed.
 // The result is assembled from an allowlist of parameter names, never from the
 // caller's path, so callers can safely use it to build local URLs.
 func inboxFilterQuery(rawQuery string) string {
-	allowed := map[string]bool{"status": true, "assignee": true, "account": true, "q": true, "sort": true, "before": true, "id": true}
+	query, _ := url.ParseQuery(rawQuery) // Pairs that cannot be read are left out.
 	var kept []string
-	for _, pair := range strings.Split(rawQuery, "&") {
-		key := pair
-		if i := strings.IndexByte(key, '='); i >= 0 {
-			key = key[:i]
-		}
-		if decoded, err := url.QueryUnescape(key); err == nil {
-			key = decoded
-		}
-		if allowed[key] {
-			kept = append(kept, pair)
+	for _, name := range []string{"status", "assignee", "account", "q", "sort", "before", "id"} {
+		value := query.Get(name)
+		if value != "" && (name != "sort" || value != inboxSortNewest) {
+			kept = append(kept, name+"="+url.QueryEscape(value))
 		}
 	}
 	return strings.Join(kept, "&")
@@ -742,7 +737,6 @@ func (s *Server) HandleListThreads(w http.ResponseWriter, r *http.Request) {
 	list.Title = "Threads"
 	list.AppName = b.Name
 	list.AppShortName = b.ShortName
-	list.Flash = s.popFlash(r)
 	list.ActiveNav = "threads"
 	list.WideLayout = true
 	list.PaneLinksBaseURL = sanitizeInboxBackURL(r.URL.RequestURI(), r.Host)
@@ -752,6 +746,8 @@ func (s *Server) HandleListThreads(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	// A refresh of the list does not show the notice, so it must leave it for the page.
+	list.Flash = s.popFlash(r)
 	if err := views.RenderInbox(w, list); err != nil {
 		s.renderError(w, r, http.StatusInternalServerError, "Inbox unavailable", "We could not render the conversation threads.")
 	}
@@ -1052,6 +1048,7 @@ func (s *Server) renderThreadDetail(w http.ResponseWriter, r *http.Request, user
 		AccountFromAddress: s.accountFromAddress(thread.AccountID),
 		ReplyAllowed:       replyAllowed,
 		ReplyDraft:         replyDraft,
+		DraftSnippet:       views.ExtractEmailSnippet(replyDraft, "", 110),
 		DraftAttachments:   draftAttachments,
 		MaxAttachmentBytes: maxReplyAttachmentBytes,
 		ReplyRecipients:    recipients,
@@ -1173,22 +1170,55 @@ func (s *Server) HandleTransitionThread(w http.ResponseWriter, r *http.Request) 
 		s.renderError(w, r, http.StatusInternalServerError, "Update failed", "The status change could not be saved. Please try again.")
 		return
 	}
+	message := fmt.Sprintf("Thread marked as %s.", views.FormatStatus(targetStatus))
 	switch {
 	case r.FormValue("recover_spam") == "1":
-		s.setFlash(r, flashKindSuccess, "Thread restored to In progress; recovery from Junk has been queued.")
+		message = "Thread restored to In progress; recovery from Junk has been queued."
 	case targetStatus == sqlc.ThreadStatusSpam:
-		s.setFlash(r, flashKindSuccess, "Thread marked as spam; moves to Junk have been queued.")
+		message = "Thread marked as spam; moves to Junk have been queued."
 	case targetStatus == sqlc.ThreadStatusCompleted:
-		s.setFlash(r, flashKindSuccess, "Thread marked as Completed; moves to Archive have been queued.")
-	default:
-		s.setFlash(r, flashKindSuccess, fmt.Sprintf("Thread marked as %s.", views.FormatStatus(targetStatus)))
+		message = "Thread marked as Completed; moves to Archive have been queued."
 	}
 	if returnTo := sanitizeInboxBackURL(r.FormValue("return_to"), r.Host); returnTo != "" {
+		s.setFlash(r, flashKindSuccess, message)
 		// #nosec G710 -- sanitizeInboxBackURL permits only the local /threads path.
 		http.Redirect(w, r, returnTo, http.StatusSeeOther)
 		return
 	}
+	next, advance := r.PostForm["next_thread_id"]
+	if advance && (targetStatus == sqlc.ThreadStatusCompleted || targetStatus == sqlc.ThreadStatusSpam) {
+		s.advanceToThread(w, r, user, threadID, next[0], message)
+		return
+	}
+	s.setFlash(r, flashKindSuccess, message)
 	redirectToThread(w, r, threadID)
+}
+
+// advanceToThread moves on from a thread that was just handled to the one that the list
+// shows after it. The ID comes from the browser, so it is checked like any other. Without a
+// thread to move on to, the open thread closes.
+func (s *Server) advanceToThread(w http.ResponseWriter, r *http.Request, user sqlc.User, handled uuid.UUID, next, message string) {
+	if nextID, err := uuid.Parse(next); err == nil && nextID != handled {
+		if thread, err := s.loadAuthorizedThread(r.Context(), user, nextID); err == nil {
+			s.setFlash(r, flashKindSuccess, message+" Showing the next thread.")
+			redirectToThread(w, r, thread.ID)
+			return
+		}
+	}
+	if !wantsFragment(r) {
+		s.setFlash(r, flashKindSuccess, message)
+		// #nosec G710 -- resolveInboxBackURL returns only the local /threads path.
+		http.Redirect(w, r, s.resolveInboxBackURL(r), http.StatusSeeOther)
+		return
+	}
+	b := s.appBranding()
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = views.RenderClosedPanel(w, views.ThreadDetailViewData{
+		Title:        "Threads",
+		AppName:      b.Name,
+		AppShortName: b.ShortName,
+		Flash:        views.Flash{Kind: flashKindSuccess, Message: message},
+	})
 }
 
 // HandleAssignThread changes the assignee of a thread.

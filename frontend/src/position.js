@@ -6,17 +6,23 @@ import { rowLink, threadPanel, threadRows } from "./workspace.js";
 // example after Start working in the New tab; what then took its place is the next one.
 let lastIndex = 0;
 
+// Another list has nothing to do with the old place: its first thread is the next one.
+export function resetPosition() {
+  lastIndex = 0;
+}
+
 export function neighbours(id = threadPanel()?.dataset.threadId) {
   const rows = threadRows();
   const index = rows.findIndex((row) => row.dataset.threadRow === id);
   if (index >= 0) {
     lastIndex = index;
   }
+  const place = index >= 0 ? index : Math.min(lastIndex, rows.length);
   return {
     index,
     count: rows.length,
-    previous: rows[(index >= 0 ? index : lastIndex) - 1],
-    next: rows[index >= 0 ? index + 1 : lastIndex],
+    previous: rows[place - 1],
+    next: rows[index >= 0 ? index + 1 : place],
   };
 }
 
