@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/wichert/minicrm/compare/v1.6.0...v1.7.0) (2026-12-24)
+
+
+### Features
+
+* **reply:** save attachments in drafts ([#80](https://github.com/wichert/minicrm/issues/80)) ([31fd0d0](https://github.com/wichert/minicrm/commit/31fd0d0e887a450a69e968c7d6983e66d2c114a3))
+
 ## [1.6.0](https://github.com/wichert/minicrm/compare/v1.5.2...v1.6.0) (2026-12-23)
 
 
