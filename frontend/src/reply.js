@@ -142,10 +142,20 @@ export function leaveReplyEntry() {
    reply can be closed. Someone who is writing goes on in the open reply. */
 function followLayout(reply, signal) {
   const change = () => {
+    const writing = reply.querySelector(".reply-card").contains(document.activeElement);
     if (!isPhone() && !sideBySide()) {
+      if (writing) {
+        // Here the reply is below the messages, which can be far down the page. The browser
+        // scrolls as well while a phone turns, and the keyboard leaves only the top free.
+        const field = document.activeElement;
+        setTimeout(() => {
+          if (field === document.activeElement) {
+            field.scrollIntoView({ block: "start" });
+          }
+        }, 500);
+      }
       return;
     }
-    const writing = reply.querySelector(".reply-card").contains(document.activeElement);
     if (writing || reply.hasAttribute("data-reply-open")) {
       openReply({ focus: !writing });
     } else {

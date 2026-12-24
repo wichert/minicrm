@@ -1244,7 +1244,8 @@ html.js[data-platform="ios"][data-scrolled] .pick-bar {
 }
 
 html.js[data-platform="ios"][data-scrolled] .app-bar-title,
-html.js[data-platform="ios"][data-scrolled] .pick-bar strong {
+html.js[data-platform="ios"][data-scrolled] .pick-bar strong,
+html.js[data-platform="ios"] body[data-searching] .pick-bar strong {
   left: 50%;
   transform: translate(-50%, -48px) scale(0.5);
 }
