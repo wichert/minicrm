@@ -1,0 +1,818 @@
+/* The thread workspace: the bar with tabs and filters, the thread list, and the open
+   thread. The markup is the same for every shape; data-view on .workspace ("list" or
+   "thread") and the width of the window decide what is shown.
+
+     from 1280px   the workspace fills the window; the list and the thread sit side by
+                   side and scroll separately
+     below that    the list or the thread, and the page itself scrolls. Pull-to-refresh
+                   and the browser's shrinking toolbar depend on that. */
+
+:root {
+  --row-hover: #f8f9fc;
+  --row-last: #f3f4fb;
+  --row-current: #e6e9ff;
+  --ws-inset: 24px;
+  --ws-list-width: 400px;
+}
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.workspace-page .container {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.workspace[data-view="list"] .ws-thread {
+  display: none;
+}
+
+/* ---------- Bar: tabs and filters ---------- */
+
+.ws-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px max(var(--ws-inset), env(safe-area-inset-right)) 12px max(var(--ws-inset), env(safe-area-inset-left));
+  background: var(--bg);
+  border-bottom: 1px solid #dbe1ea;
+}
+
+.tab-strip {
+  position: relative;
+  min-width: 0;
+}
+
+.tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: #e6e9f2;
+  border-radius: 8px;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: #46566a;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tab .count-pill {
+  min-width: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+
+.tab:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.tab[aria-current="true"],
+.tab-more[data-active-more="true"] > .tab-more-trigger {
+  background: var(--surface);
+  color: var(--primary-strong);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+
+.tab-more {
+  display: inline-flex;
+}
+
+.tab-more-trigger {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.tab-more-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.tab-more-trigger::after {
+  content: "▾";
+  font-size: 0.75rem;
+  line-height: 1;
+  opacity: 0.75;
+}
+
+.tab-more-popover {
+  left: 0;
+  right: auto;
+  min-width: 11.5rem;
+}
+
+.tab-more-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  text-decoration: none;
+}
+
+.tab-more-item[aria-current="true"] {
+  background: #eef0fa;
+  color: var(--primary-strong);
+  font-weight: 600;
+}
+
+.filter-inline {
+  display: flex;
+  flex: 1 1 32rem;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+}
+
+.filter-inline .inline-field select {
+  height: 36px;
+  padding: 0 8px;
+  font-size: 14px;
+}
+
+.search-field {
+  position: relative;
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.search-field input[type="search"] {
+  width: 100%;
+  height: 36px;
+  padding-left: 2.1rem;
+  padding-right: 2.2rem;
+  font-size: 14px;
+  appearance: none;
+}
+
+.search-field input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search-icon {
+  position: absolute;
+  left: 0.7rem;
+  display: inline-flex;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.search-clear {
+  position: absolute;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 1.2rem;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.search-clear:hover {
+  background: #eef0f6;
+  color: var(--text);
+}
+
+.search-field input:placeholder-shown ~ .search-clear {
+  display: none;
+}
+
+@media (max-width: 1180px) {
+  .filter-inline {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 768px) {
+  .ws-bar {
+    --ws-inset: 12px;
+  }
+
+  .tab-strip {
+    flex: 1 1 100%;
+  }
+
+  .tabs {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .tab {
+    height: 40px;
+    min-height: 0;
+    padding: 0 7px;
+    font-size: 13.5px;
+  }
+
+  .tab-more-popover {
+    left: auto;
+    right: 0;
+  }
+
+  .filter-inline {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .search-field {
+    flex-basis: 100%;
+  }
+
+  .search-field input[type="search"] {
+    height: 44px;
+    font-size: 16px;
+  }
+
+  .filter-inline .inline-field-compact {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .filter-inline .inline-field select {
+    width: 100%;
+    max-width: none;
+    height: 44px;
+    font-size: 16px;
+  }
+}
+
+/* ---------- List ---------- */
+
+.ws-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--surface);
+}
+
+.results-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 34px;
+  padding: 0 var(--ws-inset);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.results-count {
+  margin: 0;
+  font-size: inherit;
+}
+
+.refresh-meta {
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.refresh-meta:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.ws-list .table-wrap {
+  overflow: visible;
+}
+
+.ws-list .empty-state {
+  margin: 0;
+  padding: 40px var(--ws-inset);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.list-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 12px var(--ws-inset);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.list-truncated {
+  margin: 0;
+  padding: 12px var(--ws-inset);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* ---------- Rows ---------- */
+
+.threads-table,
+.threads-table tbody {
+  display: block;
+  font-size: 15px;
+}
+
+/* Each row explains itself, so the column headers are for screen readers only. Its
+   "select all" control is in the bulk bar as well. */
+.threads-table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The row is one grid. The wrappers inside it have no box of their own, so the same
+   markup can become one line or two. */
+.thread-row {
+  position: relative;
+  display: grid;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.thread-row > td {
+  padding: 0;
+  border: 0;
+}
+
+.thread-row > .thread-cell,
+.thread-rowline,
+.thread-meta {
+  display: contents;
+}
+
+.thread-row:hover {
+  background: var(--row-hover);
+}
+
+.thread-row[data-last-open] {
+  background: var(--row-last);
+}
+
+.thread-row[aria-current="true"] {
+  background: var(--row-current);
+}
+
+.thread-row.kb-active {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.thread-link,
+.thread-snippet,
+.thread-customer,
+.thread-owner {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thread-link,
+.thread-link:hover {
+  color: var(--text);
+  font-weight: 450;
+  text-decoration: none;
+}
+
+.thread-row-new .thread-link {
+  font-weight: 700;
+}
+
+.thread-link:focus-visible {
+  box-shadow: none;
+}
+
+/* The whole row shows where keyboard focus is, because the whole row opens the thread. */
+.thread-row:has(.thread-link:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.thread-snippet {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.thread-customer,
+.thread-owner {
+  font-size: 14px;
+}
+
+.thread-owner {
+  color: var(--muted);
+}
+
+.badge-draft {
+  background: #e0e7ff;
+  color: #3730a3;
+  border-color: #c7d2fe;
+}
+
+.select-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.select-label input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.age-cell {
+  text-align: right;
+}
+
+.age-cell time {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.actions-cell .row-menu {
+  display: inline-flex;
+}
+
+/* One line: the list has the window to itself. */
+@media (min-width: 769px) {
+  [data-view="list"] .thread-row {
+    grid-template-columns: 36px minmax(0, 5fr) minmax(0, 1.1fr) minmax(0, 1.9fr) 104px 108px 34px;
+    grid-template-areas: "select main customer owner status age actions";
+    column-gap: 12px;
+    height: 46px;
+    padding: 0 16px 0 12px;
+  }
+
+  .threads-table[data-no-select] .thread-row {
+    padding-left: var(--ws-inset);
+  }
+
+  [data-view="list"] .select-cell { grid-area: select; }
+  [data-view="list"] .thread-customer { grid-area: customer; }
+  [data-view="list"] .thread-owner { grid-area: owner; }
+  [data-view="list"] .status-cell { grid-area: status; }
+  [data-view="list"] .age-cell { grid-area: age; }
+  [data-view="list"] .actions-cell { grid-area: actions; text-align: right; }
+
+  [data-view="list"] .thread-line {
+    grid-area: main;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  [data-view="list"] .thread-line > .badge,
+  [data-view="list"] .thread-line > .count-pill {
+    flex: none;
+  }
+
+  [data-view="list"] .thread-link {
+    flex: 0 1 auto;
+    max-width: 62%;
+  }
+
+  [data-view="list"] .thread-snippet {
+    flex: 1 1 0;
+  }
+
+  [data-view="list"] .age-short {
+    display: none;
+  }
+
+  /* Completed and spam threads cannot be selected and have no actions. */
+  [data-view="list"] [data-no-select] .thread-row {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 1.1fr) minmax(0, 1.9fr) 104px 128px;
+    grid-template-areas: "main customer owner status age";
+    padding-right: var(--ws-inset);
+  }
+}
+
+@media (min-width: 769px) and (max-width: 999px) {
+  [data-view="list"] .thread-row {
+    grid-template-columns: 36px minmax(0, 3fr) minmax(0, 1fr) 0 100px 100px 34px;
+  }
+
+  [data-view="list"] [data-no-select] .thread-row {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) 0 100px 124px;
+  }
+
+  [data-view="list"] .thread-owner {
+    visibility: hidden;
+  }
+}
+
+/* Two lines: next to an open thread, and on phones. */
+@media (min-width: 1280px) {
+  [data-view="thread"] .thread-row {
+    grid-template-columns: fit-content(45%) minmax(0, 1fr) auto;
+    gap: 1px 0;
+    align-content: center;
+    height: 64px;
+    padding: 0 14px 0 var(--ws-inset);
+  }
+}
+
+@media (max-width: 768px) {
+  .thread-row {
+    grid-template-columns: fit-content(45%) minmax(0, 1fr) auto;
+    gap: 3px 0;
+    align-content: center;
+    min-height: 76px;
+    padding: 12px 16px;
+  }
+}
+
+@media (min-width: 1280px) {
+  [data-view="thread"] .thread-line { display: contents; }
+  [data-view="thread"] .thread-link { grid-area: 1 / 1 / 2 / 3; }
+  [data-view="thread"] .age-cell { grid-area: 1 / 3; padding-left: 10px; }
+  [data-view="thread"] .thread-customer { grid-area: 2 / 1; font-size: 13.5px; }
+  [data-view="thread"] .thread-snippet { grid-area: 2 / 2 / 3 / 4; font-size: 13.5px; }
+  [data-view="thread"] .thread-line:has(.badge-draft) .thread-snippet { grid-column-end: 3; }
+  [data-view="thread"] .badge-draft { grid-area: 2 / 3; justify-self: end; margin-left: 10px; }
+
+  [data-view="thread"] .thread-line .count-pill,
+  [data-view="thread"] .thread-owner,
+  [data-view="thread"] .select-cell,
+  [data-view="thread"] .actions-cell,
+  [data-view="thread"] .age-long,
+  [data-view="thread"] .status-cell {
+    display: none;
+  }
+
+  [data-view="thread"] .thread-snippet::before { content: "\00a0·\00a0"; }
+}
+
+@media (max-width: 768px) {
+  .thread-line { display: contents; }
+  .thread-link { grid-area: 1 / 1 / 2 / 3; font-size: 16px; }
+  .age-cell { grid-area: 1 / 3; padding-left: 10px; }
+  .thread-customer { grid-area: 2 / 1; font-size: 14.5px; }
+  .thread-snippet { grid-area: 2 / 2 / 3 / 4; font-size: 14.5px; }
+  .thread-line:has(.badge-draft) .thread-snippet { grid-column-end: 3; }
+  .thread-line .badge-draft { grid-area: 2 / 3; justify-self: end; margin-left: 10px; }
+
+  .thread-line .count-pill,
+  .thread-owner,
+  .actions-cell,
+  .age-long,
+  .status-cell {
+    display: none;
+  }
+
+  .thread-snippet::before { content: "\00a0·\00a0"; }
+}
+
+/* ---------- Selecting several threads ---------- */
+
+.bulk-actions,
+.bulk-actions-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.bulk-actions {
+  margin: 0;
+  padding: 0.6rem 0.9rem;
+}
+
+.mobile-select-all {
+  display: none;
+}
+
+.row-menu [data-row-select] {
+  display: none;
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"],
+select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* With JavaScript the bar floats over the list, so that selecting the first thread does
+   not move the rows. Without it the bar is always there, above the list. */
+html.js .bulk-actions {
+  position: fixed;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
+  z-index: 30;
+  width: max-content;
+  max-width: min(46rem, calc(100vw - 2rem));
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 0.6rem;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+}
+
+html.js .bulk-actions[data-has-selection="false"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(0.75rem);
+}
+
+html.js [data-inbox-results]:has(.bulk-actions[data-has-selection="true"]) {
+  padding-bottom: 4.5rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html.js .bulk-actions {
+    transition: opacity 160ms ease, transform 160ms ease, visibility 160ms;
+  }
+}
+
+@media (max-width: 768px) {
+  .row-menu [data-row-select] { display: block; }
+
+  .mobile-select-all { display: inline-flex; align-items: center; gap: 0.4rem; }
+
+  html.js .bulk-actions {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    width: auto;
+    max-width: none;
+    border-radius: 0.6rem 0.6rem 0 0;
+    padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
+  }
+
+  html.js .bulk-actions[data-has-selection="false"] { transform: translateY(0.75rem); }
+
+  html.js [data-inbox-results]:has(.bulk-actions[data-has-selection="true"]) { padding-bottom: 7.5rem; }
+
+  .select-cell { display: none; }
+
+  html.js [data-inbox-results][data-selection-mode="true"] .thread-row { padding-left: 60px; }
+
+  html.js [data-inbox-results][data-selection-mode="true"] .select-cell {
+    display: block;
+    position: absolute;
+    left: 0;
+    width: 60px;
+  }
+}
+
+/* ---------- Open thread ---------- */
+
+.ws-thread {
+  min-width: 0;
+  padding: 16px max(16px, env(safe-area-inset-right)) calc(2rem + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+
+/* ---------- One panel at a time ---------- */
+
+@media (max-width: 1279.98px) {
+  .workspace[data-view="thread"] .ws-list,
+  .workspace[data-view="thread"] .ws-bar {
+    display: none;
+  }
+
+  .ws-bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+
+  .ws-thread {
+    max-width: 1120px;
+    margin: 0 auto;
+  }
+}
+
+/* ---------- Side by side ---------- */
+
+@media (min-width: 1280px) {
+  .workspace-page {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .workspace-page main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .workspace,
+  .ws-body,
+  .ws-list,
+  .ws-scroll {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .ws-body {
+    display: flex;
+  }
+
+  .ws-scroll {
+    position: relative;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .workspace[data-view="thread"] .ws-list {
+    flex: none;
+    width: var(--ws-list-width);
+    border-right: 1px solid var(--border-strong);
+  }
+
+  .ws-thread {
+    flex: 1;
+    min-height: 0;
+    padding: 20px 28px 28px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* The list is right there. */
+  .workspace:not(.ws-solo) .back-link {
+    display: none;
+  }
+
+  /* Without a list the thread keeps a readable width. */
+  .ws-solo .ws-thread > * {
+    max-width: 1120px;
+    margin-inline: auto;
+  }
+}
+
+/* ---------- Notices ---------- */
+
+/* A notice floats over the list, so that it does not push the page down. Without
+   JavaScript it cannot be dismissed, so there it stays in the page. */
+html.js .workspace-page .flash {
+  position: fixed;
+  left: var(--ws-inset);
+  bottom: 50px;
+  z-index: 35;
+  max-width: 460px;
+  margin: 0;
+  padding: 8px 8px 8px 16px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 14px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.28);
+}
+
+html.js .workspace-page .flash-error {
+  background: #7f1d1d;
+}
+
+html.js .workspace-page .flash-dismiss {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+}
+
+@media (max-width: 768px) {
+  html.js .workspace-page .flash {
+    left: 12px;
+    right: 12px;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    max-width: none;
+  }
+}

@@ -125,7 +125,9 @@ frontend/                       # Frontend sources & toolchain (not served; buil
 
 The UI is **server-rendered HTML with progressive enhancement**. There is no SPA, no client-side router, and no JSON API for page data: every route returns HTML, and every interactive control degrades to a plain form or link.
 
-**Template layer (`internal/web/views/`).** View models and template funcs live in `views.go`; markup lives in `internal/web/views/templates/*.html`, embedded with `//go:embed templates/*.html`. `mustTemplates` concatenates the named files into one `html/template` set per page (deliberately not `ParseFS`, which would make each file an associated template and break the page skeleton). Pages are composed from shared partials — `layout_header.html` / `layout_footer.html`, `inbox_table.html`, `inbox_filter_form.html`, `inbox_tabs.html`, `inbox_results.html`, `settings_audit_table.html` — so the inbox and the split detail pane render the list from a single definition.
+**Template layer (`internal/web/views/`).** View models and template funcs live in `views.go`; markup lives in `internal/web/views/templates/*.html`, embedded with `//go:embed templates/*.html`. `mustTemplates` concatenates the named files into one `html/template` set per page (deliberately not `ParseFS`, which would make each file an associated template and break the page skeleton). Pages are composed from shared partials.
+
+**Workspace.** `/threads` and `/threads/{id}` are the same page in two views: `<div class="workspace" data-view="list|thread">` with the bar (tabs and filters), the list (`workspace.html`) and the open thread (`thread_panel.html`). The markup is identical in both views; `static/threads.css` decides what to show from `data-view` and the width of the window. From 1280px the list and the thread sit side by side and scroll separately; below that only one of them shows and the page scrolls. The list always loads and polls `/threads?<filters>`, also next to a thread. Every row contains everything, and CSS shows it as one line or two. `?nolist=1`, or a list that cannot be loaded, leaves the thread on its own.
 
 **Hypermedia layer (htmx 2.0.4).** htmx is a vendored static file (`internal/web/static/htmx.min.js`, SHA-256 pinned in `static/vendor/README.md`), not a build dependency. It owns exactly two behaviours:
 
@@ -135,7 +137,7 @@ The UI is **server-rendered HTML with progressive enhancement**. There is no SPA
         hx-get="/threads?..." hx-trigger="every 60s, refresh from:body"
         hx-target="this" hx-swap="outerHTML" hx-push-url="false">
    ```
-   The fragment response is the region plus out-of-band replacements for the results count and the status tab strip, which live in the toolbar outside the swapped element.
+   The fragment response is the region plus out-of-band replacements for the results count and the status tab strip, which live outside the swapped element, and for the hidden status field of the filter form.
 2. **Filter selects.** They submit with `hx-get`/`hx-include="closest form"`/`hx-push-url="true"`; the plain `<form method="get">` and its `<noscript>` submit button remain, so filtering works without JS.
 
 Mutating actions (transition, assign, reopen & merge, reply, bulk actions) stay ordinary `POST` forms with redirect-with-flash — server-side redirects, the `data-confirm` `<dialog>` flow, and CSRF protection all keep working unchanged.

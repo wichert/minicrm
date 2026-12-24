@@ -20,7 +20,7 @@ Thread details list other conversations matching the same customer email address
 
 ## Inbox filter persistence
 
-The split-view inbox keeps the most recently visited filtered queue in the user's session. Changing filters in the thread pane updates that queue, and the detail page's Back to threads and Threads navigation links return to it. A bare thread deep link does not replace the saved queue; the plain `/threads` inbox remains the canonical unfiltered URL. Only allowlisted inbox filters are retained, and filter changes stay on the thread page without redirects.
+MiniCRM keeps the most recently visited filtered queue in the user's session. Changing filters next to an open thread updates that queue, and the detail page's Back to threads and Threads navigation links return to it. A bare thread deep link does not replace the saved queue; the plain `/threads` inbox remains the canonical unfiltered URL. Only allowlisted inbox filters are retained, and filter changes stay on the thread page without redirects.
 
 ## 1. Reply Linking & Threading (`internal/threading/`)
 

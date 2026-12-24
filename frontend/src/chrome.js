@@ -8,7 +8,7 @@ export function setupFilterAutoSubmit() {
   if (window.htmx) {
     return;
   }
-  document.querySelectorAll("[data-hx-get]").forEach((el) => {
+  document.querySelectorAll("[data-filter-select]").forEach((el) => {
     el.addEventListener("change", () => {
       if (el.form) {
         el.form.submit();

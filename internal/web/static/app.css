@@ -447,12 +447,6 @@ p.card.empty-state {
   font-size: 0.84rem;
 }
 
-.results-count {
-  color: var(--muted);
-  font-size: 0.88rem;
-  margin: 0 0 0.6rem;
-}
-
 /* ---------- Badges ---------- */
 
 .badge {
@@ -1069,16 +1063,6 @@ p.card.empty-state {
   padding-bottom: calc(3rem + env(safe-area-inset-bottom));
 }
 
-/* The thread list uses the extra desktop width; reading views keep 1120px.
-   Keep the vertical rhythm of `.container` (1.75rem above the content): the
-   original `margin-top: 0` was only ever intended to reclaim vertical space,
-   but it put the list flush against the ink navbar. The extra width is the
-   only thing this variant changes; horizontal centering comes from
-   `.container`'s `margin: 1.75rem auto`. */
-.container-wide {
-  max-width: min(1400px, 100%);
-}
-
 .page-heading-row {
   display: flex;
   align-items: center;
@@ -1187,113 +1171,7 @@ h3 {
   border: 0;
 }
 
-/* ---------- Inbox toolbar & tabs ---------- */
-
-.inbox-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.2rem 1.25rem;
-  margin-bottom: 0;
-}
-
-.tab-strip {
-  position: relative;
-  min-width: 0;
-}
-
-.tabs {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 0.15rem;
-  padding: 0.15rem;
-  background: #e8eaf4;
-  border-radius: 0.6rem;
-}
-
-.tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.28rem 0.75rem;
-  border-radius: 0.45rem;
-  color: #4b5170;
-  font-weight: 600;
-  font-size: 0.88rem;
-  text-decoration: none;
-}
-
-.tab:hover {
-  color: var(--text);
-  background: rgba(255, 255, 255, 0.6);
-}
-
-.tab[aria-current="true"],
-.tab-more[data-active-more="true"] > .tab-more-trigger {
-  background: var(--surface);
-  color: var(--primary-strong);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
-}
-
-.tab-more {
-  display: inline-flex;
-}
-
-.tab-more-trigger {
-  list-style: none;
-  cursor: pointer;
-  user-select: none;
-}
-
-.tab-more-trigger::-webkit-details-marker {
-  display: none;
-}
-
-.tab-more-trigger::after {
-  content: "▾";
-  font-size: 0.75rem;
-  line-height: 1;
-  opacity: 0.75;
-}
-
-.tab-more-popover {
-  left: 0;
-  right: auto;
-  min-width: 11.5rem;
-}
-
-.tab-more-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  text-decoration: none;
-}
-
-.tab-more-item[aria-current="true"] {
-  background: #eef0fa;
-  color: var(--primary-strong);
-  font-weight: 600;
-}
-
-.filter-sticky {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  margin: 0 -0.25rem 0;
-  padding: 0.1rem 0.25rem;
-  background: var(--bg);
-  border-bottom: 1px solid var(--border);
-}
-
-.filter-inline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.6rem;
-  margin: 0;
-}
+/* ---------- Labelled selects ---------- */
 
 .inline-field {
   display: inline-flex;
@@ -1311,48 +1189,6 @@ h3 {
   color: var(--text);
 }
 
-.inline-field.search-field {
-  position: relative;
-  flex: 1 1 16rem;
-  min-width: 0;
-}
-
-.inline-field.search-field input[type="search"] {
-  width: 100%;
-  height: 2rem;
-  padding-left: 2rem;
-  padding-right: 1.9rem;
-}
-
-.search-icon {
-  position: absolute;
-  left: 0.6rem;
-  display: inline-flex;
-  color: var(--muted);
-  pointer-events: none;
-}
-
-.search-clear {
-  position: absolute;
-  right: 0.45rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.35rem;
-  height: 1.35rem;
-  border-radius: 999px;
-  background: #eef0fa;
-  color: var(--muted);
-  font-size: 1rem;
-  line-height: 1;
-  text-decoration: none;
-}
-
-.search-clear:hover {
-  background: #e2e5f3;
-  color: var(--text);
-}
-
 /* Pull-to-refresh feedback for touch/phone widths. The [data-refresh-status]
    line lives inside .results-status, which is hidden below 768px, so the pull
    gesture owns its own indicator here. Hidden on desktop; shown only while a
@@ -1365,155 +1201,15 @@ header {
   display: none;
 }
 
-.refresh-meta {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 0.8rem;
-  text-decoration: none;
-  white-space: nowrap;
-}
+/* ---------- Menus ---------- */
 
-.refresh-meta:hover {
-  color: var(--text);
-  text-decoration: underline;
-}
-
-.inbox-toolbar .results-status {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-left: auto;
-}
-
-.inbox-toolbar .results-count {
-  margin: 0;
-  font-size: 0.82rem;
-  white-space: nowrap;
-}
-
-/* Row density breakpoints (documented deliberately):
-   - >=1280px: true one-line row (thread-rowline flexes subject/snippet + meta).
-   - 900-1279px: two-line row. The base .thread-line already fuses subject and
-     snippet on line 1 and .thread-meta sits on line 2, so no extra rule is
-     needed; keeping the metadata on its own line avoids overflow at 1024px.
-   - <900px: subject and snippet stack again (three short lines), which is the
-     plan's "informative at 390px" layout. */
-@media (max-width: 899px) {
-  .thread-line {
-    display: block;
-  }
-
-  .thread-link {
-    display: inline;
-    white-space: normal;
-  }
-
-  .thread-snippet {
-    display: block;
-    margin-top: 0.1rem;
-  }
-
-  .thread-snippet::before {
-    content: none;
-  }
-
-  .thread-meta {
-    margin-top: 0.15rem;
-  }
-}
-
-/* ---------- Inbox rows ---------- */
-
-/* W3: contextual bulk bar. Without JS (no html.js class) the bar renders
-   inline and visible exactly as before. With JS it floats fixed at the
-   bottom of the viewport and is revealed only when a selection exists. */
-html.js .bulk-actions {
-  position: fixed;
-  left: 50%;
-  bottom: 1rem;
-  transform: translateX(-50%);
-  /* Intentionally at/below the row-menu popover z-index (also 30, later in
-     source order wins): an open row menu must paint above the bulk bar. */
-  z-index: 30;
-  width: max-content;
-  max-width: min(46rem, calc(100vw - 2rem));
-  padding: 0.6rem 0.9rem;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: 0.6rem;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
-}
-html.js .bulk-actions[data-has-selection="false"] {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translateX(-50%) translateY(0.75rem);
-}
-html.js .bulk-actions[data-has-selection="true"] {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transform: translateX(-50%) translateY(0);
-}
-@media (prefers-reduced-motion: no-preference) {
-  html.js .bulk-actions {
-    transition: opacity 160ms ease, transform 160ms ease, visibility 160ms;
-  }
-}
-html.js [data-inbox-results] {
-  --bulk-bar-height: 4.5rem;
-}
-html.js [data-inbox-results][data-selection-mode="true"],
-html.js [data-inbox-results]:has(.bulk-actions[data-has-selection="true"]) {
-  /* NOTE: :has() degrades silently on older Safari (<15.4)/Chromium (<105);
-     those browsers just lose the selection-mode padding, not the feature. */
-  padding-bottom: var(--bulk-bar-height);
-}
-
-.bulk-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin: 0; padding: 0; }
-.bulk-actions-controls { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
 .btn:disabled,
 .btn[aria-disabled="true"],
 select:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
-.mobile-select-all { display: none; }
-.threads-table th.select-cell,
-.threads-table td.select-cell {
-  width: 2.25rem;
-  padding-left: 0.45rem;
-  padding-right: 0.25rem;
-  text-align: center;
-  vertical-align: middle;
-}
-.select-cell .select-label,
-.select-cell label {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.5rem;
-  min-height: 1.5rem;
-  padding: 0.25rem;
-  cursor: pointer;
-}
-.status-cell {
-  width: 1%;
-  white-space: nowrap;
-}
-.age-cell {
-  width: 1%;
-  white-space: nowrap;
-}
-.threads-table th.actions-cell,
-.threads-table td.actions-cell {
-  width: 2.25rem;
-  padding-left: 0.25rem;
-  padding-right: 0.5rem;
-  text-align: right;
-  vertical-align: middle;
-  white-space: nowrap;
-}
+
 .row-menu {
   position: relative;
   display: inline-block;
@@ -1584,90 +1280,6 @@ select:disabled {
 .row-menu-item-danger:hover,
 .row-menu-item-danger:focus-visible {
   background: #fef2f2;
-}
-
-.threads-table {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  border-collapse: separate;
-  border-spacing: 0;
-}
-
-.threads-table thead th {
-  background: #fafbff;
-}
-
-.thread-row {
-  cursor: pointer;
-}
-
-.thread-row:hover {
-  background: #f5f6ff;
-}
-
-.thread-row-new .thread-link {
-  font-weight: 700;
-}
-
-.thread-cell {
-  min-width: 0;
-  padding-top: 0.5rem;
-  padding-bottom: 0.5rem;
-}
-
-.thread-line {
-  display: flex;
-  align-items: baseline;
-  gap: 0.4rem;
-  min-width: 0;
-}
-
-.thread-link {
-  color: var(--text);
-  font-weight: 400;
-  text-decoration: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
-.thread-snippet {
-  display: block;
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: 0.86rem;
-}
-
-/* The one-line inbox snippet keeps its em-dash prefix (it reads as an inline
-   continuation of the subject) at >=900px on the full inbox. The split pane
-   renders the preamble as its own two-clamped line and the <900px stacked
-   layout and phone cards stack it as a block, so they suppress the prefix. */
-.thread-snippet::before {
-  content: "— ";
-  color: var(--border-strong);
-}
-
-/* The pane's preamble has its own full-width line and reads as a sentence. */
-.split-list .pane-row-snippet::before {
-  content: none;
-}
-
-.thread-meta {
-  display: block;
-  margin-top: 0.1rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: 0.8rem;
 }
 
 .snippet-you {
@@ -2212,83 +1824,6 @@ html.js .attachment-field .attachment-card input {
   }
 }
 
-/* Keep the inbox table within the container without horizontal scrolling on desktop.
-   The thread cell absorbs the remaining width and truncates instead of pushing the
-   status/age/actions columns out of the viewport (the old 1024px overflow). */
-.threads-table {
-  min-width: 0;
-  table-layout: auto;
-}
-
-.threads-table th,
-.threads-table td {
-  padding-top: 0.4rem;
-  padding-bottom: 0.4rem;
-}
-
-/* The column headers are a legend, not content: each row now carries its own
-   status pill, age badge and menu, so the header row is visually hidden (it stays
-   in the accessibility tree for table semantics) to give the space to threads. */
-.threads-table thead {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
-
-.thread-cell {
-  width: auto;
-  max-width: 0;
-  min-width: 10rem;
-}
-
-.thread-snippet {
-  max-width: 100%;
-}
-
-.actions-cell {
-  overflow: visible;
-}
-
-.thread-rowline {
-  display: block;
-  min-width: 0;
-}
-
-@media (min-width: 1280px) {
-  /* One-line row: subject — snippet · customer · account · assignee. */
-  .threads-table th,
-  .threads-table td {
-    padding-top: 0.42rem;
-    padding-bottom: 0.42rem;
-  }
-
-  .thread-rowline {
-    display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
-    white-space: nowrap;
-  }
-
-  .thread-line {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .thread-meta {
-    flex: 0 0 auto;
-    max-width: 34%;
-    margin-top: 0;
-    text-align: right;
-  }
-}
-
 /* ---------- Standalone & Mobile PWA Responsive Layout ---------- */
 
 @media (max-width: 768px), (pointer: coarse) {
@@ -2300,7 +1835,6 @@ html.js .attachment-field .attachment-card input {
   }
 
   .btn:not(.btn-small),
-  .tab,
   select {
     min-height: 2.5rem;
   }
@@ -2340,25 +1874,6 @@ html.js .attachment-field .attachment-card input {
     margin-top: 1rem;
   }
 
-  /* Tabs and the result count share one row; the tab strip scrolls instead of
-     stacking, so the toolbar costs a single line of chrome. The per-tab counts
-     already state the numbers, so the separate results count is hidden on phones
-     to leave the three primary tabs room to fit at 390px. The pull gesture is the
-     manual refresh affordance here, so the muted timestamp stays desktop-only. */
-  .inbox-toolbar {
-    flex-wrap: nowrap;
-  }
-
-  .tab-strip {
-    flex: 1 1 auto;
-    width: auto;
-    min-width: 0;
-  }
-
-  .inbox-toolbar .results-status {
-    display: none;
-  }
-
   /* Immediate pull feedback in the gap that opens between the navbar and the
      dragged-down content. The indicator lives inside <header>, so with
      position: absolute it shares the navbar's paint space: iOS rubber-band
@@ -2383,98 +1898,11 @@ html.js .attachment-field .attachment-card input {
     white-space: nowrap;
   }
 
-  /* The fades indicate more tabs without covering their touch targets. */
-  .tab-strip::before,
-  .tab-strip::after {
-    content: "";
-    position: absolute;
-    z-index: 1;
-    top: 0;
-    bottom: 0;
-    width: 1.5rem;
-    pointer-events: none;
-    opacity: 0;
-  }
-
-  .tab-strip::before {
-    left: 0;
-    background: linear-gradient(to right, #e8eaf4, transparent);
-  }
-
-  .tab-strip::after {
-    right: 0;
-    background: linear-gradient(to left, #e8eaf4, transparent);
-  }
-
-  .tab-strip[data-overflow-start="true"]::before,
-  .tab-strip[data-overflow-end="true"]::after {
-    opacity: 1;
-  }
-
-  .tabs {
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .tabs::-webkit-scrollbar {
-    display: none;
-  }
-
-  /* Tighter tab chrome so the three primary tabs plus More fit at 390px without
-     horizontal scrolling; the strip still scrolls if counts grow, and the fade
-     indicators plus focus scrolling signal that. */
-  .tab {
-    flex: none;
-    white-space: nowrap;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.28rem;
-    padding: 0.26rem 0.5rem;
-    font-size: 0.84rem;
-  }
-
-  .tab .count-pill {
-    min-width: 1.15rem;
-    padding: 0 0.3rem;
-    font-size: 0.72rem;
-  }
-
-  /* Keep the filter row on a single line on phones: the search field shares the
-     row with the compact selects, which cap at 6.4rem and ellipsize instead of
-     wrapping the sticky row into several lines. */
-  .filter-inline {
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 0.35rem;
-    width: 100%;
-    min-width: 0;
-    overflow: hidden;
-  }
-
   .inline-field {
     display: flex;
     flex-direction: row;
     align-items: center;
     gap: 0.35rem;
-  }
-
-  /* All filters share one row on phones: the search field takes whatever space
-     is left and the two compact selects keep their natural width (capped, with
-     an ellipsis) so a single line is enough down to 390px. */
-  .inline-field.search-field {
-    flex: 1 1 8rem;
-    min-width: 0;
-  }
-
-  .inline-field.inline-field-compact {
-    flex: 0 1 auto;
-    min-width: 0;
   }
 
   .inline-field select,
@@ -2486,10 +1914,6 @@ html.js .attachment-field .attachment-card input {
     padding: 0 0.3rem;
     font-size: 0.82rem;
     text-overflow: ellipsis;
-  }
-
-  .refresh-meta {
-    text-align: right;
   }
 
   .actions-group {
@@ -2519,162 +1943,6 @@ html.js .attachment-field .attachment-card input {
   .table-wrap {
     overflow: visible;
   }
-
-  .threads-table,
-  .threads-table tbody {
-    display: block;
-    width: 100%;
-    min-width: 0;
-  }
-
-  .threads-table thead {
-    display: none;
-  }
-
-  .threads-table tr.thread-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    width: 100%;
-    min-width: 0;
-    gap: 0.35rem 0.5rem;
-    padding: 0.8rem 0.9rem;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .threads-table tr.thread-row:last-child {
-    border-bottom: none;
-  }
-
-  .threads-table tr.thread-row td {
-    width: auto;
-    max-width: none;
-    border-bottom: none;
-    padding: 0;
-    box-shadow: none;
-  }
-
-  .mobile-select-all { display: inline-flex; align-items: center; gap: 0.4rem; }
-
-  /* W3 mobile: the bar becomes a full-width bottom sheet; per-row checkboxes
-     appear only in selection mode (JS-gated via html.js). */
-  html.js .bulk-actions {
-    left: 0;
-    right: 0;
-    bottom: 0;
-    transform: none;
-    width: auto;
-    max-width: none;
-    border-radius: 0.6rem 0.6rem 0 0;
-    padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
-  }
-  html.js .bulk-actions[data-has-selection="false"] {
-    transform: translateY(0.75rem);
-  }
-  html.js .bulk-actions[data-has-selection="true"] {
-    transform: translateY(0);
-  }
-  html.js [data-inbox-results] {
-    --bulk-bar-height: 7.5rem;
-  }
-  html.js .threads-table th.select-cell,
-  html.js .threads-table td.select-cell {
-    display: none;
-  }
-  html.js [data-inbox-results][data-selection-mode="true"] .threads-table td.select-cell {
-    display: block;
-  }
-  html.js [data-inbox-results]:has([data-select-thread]:checked) .threads-table td.select-cell {
-    /* NOTE: :has() degrades silently on older Safari (<15.4)/Chromium (<105);
-       checkboxes there stay hidden until selection mode is entered via JS. */
-    display: block;
-  }
-
-  /* The Clear button only works with JS; keep it out of the no-JS render. */
-  [data-bulk-clear] { display: none; }
-  html.js [data-bulk-clear] { display: inline-block; }
-
-  /* Card order on phones: subject/snippet first, then one line of status, age,
-     actions and the selection checkbox. */
-  .threads-table td.thread-cell {
-    order: 0;
-    flex: 1 1 100%;
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    overflow: hidden;
-    padding: 0.1rem 0;
-  }
-
-  .threads-table td.thread-cell .thread-line {
-    display: block;
-  }
-
-  /* Keep phone cards a predictable height: long subjects wrap to at most two
-     lines, the snippet and metadata stay on one truncated line each. */
-  .threads-table td.thread-cell .thread-link {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
-    white-space: normal;
-  }
-
-  .threads-table td.thread-cell .thread-snippet {
-    display: block;
-    max-width: 100%;
-    margin-top: 0.1rem;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .threads-table td.thread-cell .thread-meta {
-    display: block;
-    max-width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .threads-table td.status-cell {
-    order: 1;
-    flex: 0 0 auto;
-    width: auto;
-  }
-
-  .threads-table td.age-cell {
-    order: 2;
-    flex: 0 0 auto;
-    width: auto;
-    margin-left: auto;
-    text-align: right;
-    font-size: 0.82rem;
-  }
-
-  .threads-table td.actions-cell {
-    order: 3;
-    flex: 0 0 auto;
-    width: auto;
-    padding: 0;
-    margin-right: -0.2rem;
-  }
-
-  .threads-table td.select-cell {
-    order: 4;
-    flex: 0 0 auto;
-    width: auto;
-    padding-left: 0;
-    margin-left: -0.2rem;
-  }
-}
-
-/* Desktop bar keeps a hidden "Select" row-menu item off; on mobile it is the
-   non-gestural way into selection mode. */
-.row-menu [data-row-select] { display: none; }
-@media (max-width: 768px) {
-  .row-menu [data-row-select] { display: block; }
 }
 
 /* ---------- W5: Mobile thread detail ---------- */
@@ -2818,218 +2086,6 @@ html.js body[data-reply-sheet-open="true"] .reply-sticky-bar { display: none; }
   .nav-links a {
     padding: 0.3rem 0.55rem;
     font-size: 0.88rem;
-  }
-}
-
-/* ---------- W4: master-detail split on wide viewports ---------- */
-
-/* Base (below 1280px) the split document is byte-for-byte today's single-pane
-   detail page: the list pane is hidden and the detail fills the page. */
-.split-layout {
-  display: block;
-}
-
-.split-list {
-  display: none;
-}
-
-.split-detail {
-  min-width: 0;
-}
-
-/* The pane's filter row is rendered once, above the split, and is only useful
-   when the pane exists. It scrolls away with the page (not sticky) so the
-   sticky list keeps its full viewport height budget below. */
-.split-filters {
-  display: none;
-  margin-bottom: 0.6rem;
-}
-
-/* One media query is the entire layout mechanism: no reload, no JS, no state
-   loss when a resize crosses 1280px. */
-@media (min-width: 1280px) {
-  .split-filters {
-    display: block;
-  }
-
-  /* Column budget: with the status/age/select columns gone from the pane table
-     the remaining columns are the pane row and a 1.9rem actions cell, so
-     360-520px buys a two-line subject and a two-line preamble. The upper bound
-     grows with the viewport because the detail pane stays readable down to
-     ~740px at 1280px wide. */
-  .split-layout {
-    display: grid;
-    grid-template-columns: clamp(360px, 34vw, 520px) minmax(0, 1fr);
-    gap: 1rem;
-    align-items: start;
-  }
-
-  /* top/max-height are paired with the container's 1.75rem top margin: the pane
-     starts where it is rendered and is allowed to scroll to one viewport minus
-     the breathing room it keeps on both sides, so it is never clipped and never
-     floats away from the content beside it. */
-  .split-list {
-    display: block;
-    position: sticky;
-    top: 1rem;
-    max-height: calc(100vh - 2rem);
-    overflow-y: auto;
-  }
-
-  /* Pane density: the bulk-select, status and age columns are not rendered (the
-     active tab implies the status and the compact age rides at the end of the
-     preamble), so the subject, customer and snippet get the width. The actions
-     cell overlays the row's trailing edge and costs only its own icon. */
-  /* The pane is a reading queue: no hover highlight and no action affordances.
-     A row that lights up under the cursor competes with the selected-row accent
-     and suggests an action surface that is not there — acting on a thread
-     belongs to the detail page (and the full inbox). */
-  .split-list .thread-row:hover,
-  .split-list .thread-row:focus-within {
-    background: transparent;
-  }
-
-  .split-list .actions-cell,
-  .split-list .row-menu {
-    display: none;
-  }
-
-  /* W-rows: the pane row is three stacked parts — row 1 is the subject link
-     (up to two lines when it needs them) beside the customer, row 2 is the
-     message preamble at full cell width, with the compact age at its trailing
-     edge. The one-line row rule at 1280px above is tuned for the full-width
-     inbox; in a ~400px column a shared line makes the subject and the preamble
-     compete, so the pane gets its own layout instead of overriding theirs.
-     Assignee, account and the absolute date are not rendered at all in the
-     pane (they live in the detail header and in the age badge's title). */
-  .split-list .pane-row {
-    position: relative;
-    min-width: 0;
-  }
-
-  .split-list .pane-row-top {
-    display: flex;
-    align-items: baseline;
-    gap: 0.4rem;
-    min-width: 0;
-  }
-
-  .split-list .pane-row-top .thread-link {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
-    white-space: normal;
-  }
-
-  .split-list .pane-customer {
-    flex: 0 1 auto;
-    max-width: 40%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--muted);
-    font-size: 0.8rem;
-  }
-
-  .split-list .pane-row-snippet {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
-    margin: 0.15rem 0 0;
-    padding-right: 2.2rem;
-    color: var(--muted);
-    font-size: 0.86rem;
-    line-height: 1.35;
-  }
-
-  /* Compact age: label only, anchored to the end of row 2. The wait-badge
-     colours still carry the urgency (fresh/warning/urgent); only the words the
-     pane cannot afford are dropped, and the full text stays in the title.
-     Clamp to the same 3.4rem budget the snippet reserves (2.2rem padding +
-     gap) so a longer label can never overrun the preamble's last line; the
-     title keeps the untruncated text. Completed/spam tabs fall back to a
-     relative age ("3d ago"), which fits. */
-  .split-list .pane-age {
-    position: absolute;
-    right: 0.35rem;
-    bottom: 0.15rem;
-    max-width: 3.4rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    padding: 0.06rem 0.4rem;
-    font-size: 0.75rem;
-    white-space: nowrap;
-  }
-
-  .split-list .threads-table th,
-  .split-list .threads-table td {
-    padding-left: 0.55rem;
-    padding-right: 0.35rem;
-  }
-
-  /* The open thread reads as selected: a tinted background plus a stronger
-     subject color. aria-current="true" carries the same state to assistive
-     tech. */
-  .split-list .thread-row[aria-current="true"],
-  .split-list .thread-row-current {
-    background: var(--primary-soft);
-  }
-
-  .split-list .thread-row-current .thread-link {
-    color: var(--primary-strong);
-  }
-
-  /* Pane table chrome is lighter: it sits inside the column, not on the page. */
-  .split-list .threads-table {
-    border-radius: 0.5rem;
-  }
-
-  /* One column of conversation rows plus a nameless actions column: the "Thread"
-     header would be the only visible label and carries no information the tab
-     strip above does not already give. Trade-off accepted: hiding the header row
-     also drops the column/row association for assistive tech in the pane, but each
-     row is self-describing (subject, customer, preamble, compact age) and
-     every control in it has its own label. The full inbox keeps its visible
-     headers, so the labelled version is one click away. */
-  .split-list .threads-table thead {
-    display: none;
-  }
-
-  /* In the inbox the sticky filter row provides the gap between the toolbar and
-     the table; in the pane that row lives above the split, so the toolbar owns
-     the gap itself. */
-  .split-list .inbox-toolbar {
-    margin-bottom: 0.55rem;
-  }
-
-  /* The pane is narrow: drop the "N threads · more available" count and keep the
-     Refresh affordance, which is the one control that acts on this column. */
-  .split-list .results-count {
-    display: none;
-  }
-
-  /* W4: in split mode the list is already visible, so the back link to it is
-     redundant. Hiding it is pure CSS — no aria-hidden/tabindex juggling — so it
-     stays fully available to keyboard and screen-reader users below 1280px,
-     including when the list was skipped (?nolist=1). */
-  .split-layout:not(.split-single) .back-link {
-    display: none;
-  }
-}
-
-/* Below 1280px the detail page is today's single-pane page: the pane's
-   above-the-split filter row is hidden and the detail keeps its own chrome.
-   (The pane itself is display:none there, so nothing in it is reachable that
-   would need the filter row.) */
-@media (max-width: 1279.98px) {
-  .split-filters {
-    display: none;
   }
 }
 
@@ -3222,26 +2278,6 @@ html.js body[data-reply-sheet-open="true"] .reply-sticky-bar { display: none; }
   font-size: 0.88rem;
 }
 
-/* W7: inbox list footer + sort truncation notice */
-.list-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-top: 0.75rem;
-}
-
-.list-footer-count {
-  font-size: 0.88rem;
-  color: var(--text-muted, #5b5b6b);
-}
-
-.list-truncated {
-  margin-top: 0.75rem;
-  font-size: 0.88rem;
-  color: var(--text-muted, #5b5b6b);
-}
-
 /* Rule: hover must never move items
    ------------------------------------------------------------
    :hover (and :focus-within) states may only change paint —
@@ -3278,22 +2314,5 @@ html.js body[data-reply-sheet-open="true"] .reply-sticky-bar { display: none; }
   padding: 0;
   margin: 0 0 0 0.75rem;
   min-width: 0;
-}
-
-.actions-cell .row-menu {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-
-.actions-cell .row-menu-submenu {
-  display: inline-flex;
-}
-
-/* W7: keyboard navigation highlight */
-.thread-row.kb-active {
-  background: var(--surface-soft, #eef0f4);
-  outline: 2px solid var(--accent, #6366f1);
-  outline-offset: -2px;
 }
 

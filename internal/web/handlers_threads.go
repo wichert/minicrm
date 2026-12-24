@@ -347,24 +347,6 @@ func inboxFilterQuery(rawQuery string) string {
 	return strings.Join(kept, "&")
 }
 
-// threadPathWithoutSearch builds the split pane's clear-search link: the thread
-// detail path carrying the pane queue's filters with the search term (and any
-// pagination cursor) removed, so clearing the search re-renders the split view
-// with the remaining filters instead of navigating to the plain inbox.
-func threadPathWithoutSearch(paneBase string, threadID uuid.UUID) string {
-	base := views.ThreadDetailURL(paneBase, threadID)
-	u, err := url.Parse(base)
-	if err != nil {
-		return base
-	}
-	q := u.Query()
-	q.Del("q")
-	q.Del("before")
-	q.Del("id")
-	u.RawQuery = q.Encode()
-	return u.String()
-}
-
 // renderError renders the styled application error page with the given status code.
 func (s *Server) renderError(w http.ResponseWriter, r *http.Request, status int, heading, message string) {
 	user, _ := auth.UserFromContext(r.Context())
@@ -473,7 +455,7 @@ var (
 )
 
 // inboxListFilters holds the parsed inbox filter query shared by the inbox page
-// and the split-pane list rendered inside the thread detail (W4).
+// and the list next to an open thread.
 type inboxListFilters struct {
 	statusStr      string
 	statusFilter   *sqlc.ThreadStatus
@@ -566,14 +548,9 @@ func parseInboxListFilters(r *http.Request, user sqlc.User) (inboxListFilters, e
 	return f, nil
 }
 
-// loadInboxList loads the inbox list (filters, threads, counts) using the same
-// query-string semantics as the inbox page. HandleListThreads and the split-pane
-// list on the thread detail share this one code path; page chrome (title, flash,
-// navigation) is filled in by the caller.
-// loadInboxList loads the inbox list for the current request's filters. The list is
-// the page's primary content on /threads, so it audits the read; the W4 split pane
-// passes auditRead=false to avoid logging a second data-access entry for the same
-// detail page load.
+// loadInboxList loads the list for the filters in the query string, for the list page and
+// for the list next to an open thread. The caller fills in the page around it. auditRead
+// is false next to a thread, where the page load is already logged as reading the thread.
 func (s *Server) loadInboxList(ctx context.Context, user sqlc.User, r *http.Request, auditRead bool) (views.InboxViewData, error) {
 	filters, err := parseInboxListFilters(r, user)
 	if err != nil {
@@ -699,6 +676,7 @@ func (s *Server) loadInboxList(ctx context.Context, user sqlc.User, r *http.Requ
 	clearSearchQuery.Del("id")
 	clearSearchQuery.Set("status", filters.statusStr)
 
+	data.CurrentUser = user
 	data.Threads = items
 	data.StatusFilter = filters.statusStr
 	data.AssigneeFilter = filters.assigneeFilter
@@ -716,12 +694,7 @@ func (s *Server) loadInboxList(ctx context.Context, user sqlc.User, r *http.Requ
 	data.ClearSearchURL = "/threads?" + clearSearchQuery.Encode()
 	data.NextURL = nextURL
 	data.RefreshURL = r.URL.RequestURI()
-	// The htmx endpoints default to the current URL: HandleListThreads returns the
-	// results fragment for it, so a poll or a filter change re-runs exactly the
-	// query the page was rendered from. The split pane overrides both with its own
-	// endpoint (see renderThreadDetail), which returns the pane's region.
 	data.PartialURL = r.URL.RequestURI()
-	data.FilterURL = r.URL.Path
 	return data, nil
 }
 
@@ -762,17 +735,8 @@ func (s *Server) HandleListThreads(w http.ResponseWriter, r *http.Request) {
 	list.AppShortName = b.ShortName
 	list.Flash = s.popFlash(r)
 	list.ActiveNav = "threads"
-	list.CurrentUser = user
 	list.WideLayout = true
-	// Row links carry the queue's filters onto the detail URL: opening a thread
-	// from a filtered list renders the split view with the same filters instead
-	// of falling back to the default open inbox. The value is the sanitized
-	// current inbox URL (same allowlist as the session copy above), and
-	// threadDetailURL appends only its query string to /threads/{id}.
 	list.PaneLinksBaseURL = sanitizeInboxBackURL(r.URL.RequestURI(), r.Host)
-	// A request from htmx asks for the results region only (poll or filter change);
-	// a normal navigation gets the whole page. The fragment carries the region plus
-	// out-of-band results-count and tab-strip updates.
 	if wantsFragment(r) {
 		if err := views.RenderInboxResults(w, list); err != nil {
 			s.renderError(w, r, http.StatusInternalServerError, "Inbox unavailable", "We could not render the conversation threads.")
@@ -788,7 +752,7 @@ func (s *Server) HandleListThreads(w http.ResponseWriter, r *http.Request) {
 func (s *Server) HandleViewThread(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	user, _ := auth.UserFromContext(ctx)
-	// Legacy deep links and pre-W4 split-pane links addressed the thread as
+	// Links from before the path carried the thread addressed the thread as
 	// ?thread=<id> on /threads/{id}. Pane rows now use the path segment instead,
 	// but the override still identifies the thread when it is present.
 	id := chi.URLParam(r, "id")
@@ -811,18 +775,14 @@ func (s *Server) HandleViewThread(w http.ResponseWriter, r *http.Request) {
 	s.renderThreadDetail(w, r, user, thread, http.StatusOK, nil, nil, "")
 }
 
-// loadSplitPaneList loads the queue shown in the split view's list pane for an
-// already-authorized thread. It returns nil when the pane is suppressed
-// (?nolist=1) or when the list cannot be loaded at all — a list failure must
-// never take down the thread page, so the detail view then degrades to a single
-// pane.
+// loadThreadList loads the list shown next to an already-authorized thread. It returns
+// nil with ?nolist=1 and when the list cannot be loaded: a failing list must never take
+// down the thread page.
 //
-// The pane's filter semantics: this request's own filter query wins; a deep link
-// or a bare /threads/{id} falls back to the last-visited inbox queue from the
-// session, so the pane shows a useful queue instead of the bare default. The
-// pane's URLs (refresh, clear-search, load-older) are rewritten onto the thread
-// path so a no-JS refresh or filter change re-renders detail+pane in place.
-func (s *Server) loadSplitPaneList(ctx context.Context, user sqlc.User, r *http.Request, thread sqlc.Thread) *views.InboxViewData {
+// This request's own filters win. A link without filters gets the list the user looked
+// at last, which the session remembers. The list's URLs all point at /threads, so there
+// is one way to load a list, with or without a thread beside it.
+func (s *Server) loadThreadList(ctx context.Context, user sqlc.User, r *http.Request, thread sqlc.Thread) *views.InboxViewData {
 	paneBase := sanitizeInboxBackURL(r.URL.RequestURI(), r.Host)
 	filtersFromSession := false
 	if (paneBase == "" || paneBase == "/threads") && s.sessions != nil {
@@ -848,43 +808,17 @@ func (s *Server) loadSplitPaneList(ctx context.Context, user sqlc.User, r *http.
 	list, listErr := s.loadInboxList(ctx, user, listReq, false)
 	if listErr != nil {
 		if !errors.Is(listErr, errInboxInvalidSearch) && !errors.Is(listErr, errInboxInvalidPage) {
-			slog.ErrorContext(ctx, "split_list_load_failed", slog.String("error", listErr.Error()))
+			slog.ErrorContext(ctx, "thread_list_load_failed", slog.String("error", listErr.Error()))
 		}
 		return nil
 	}
-	list.WideLayout = false // pane chrome only; the page container is driven by the detail view
-	// Row links address the thread by path and carry the current inbox query, so
-	// the pane keeps the queue's filters across detail loads.
+	list.InThread = true
 	list.PaneLinksBaseURL = paneBase
-	// Pane rendering: no bulk-select/status/age columns, and the open thread is
-	// marked as the current row.
-	list.PaneMode = true
-	// Refresh and clear-search stay on the split view: point them at this thread's
-	// path with the queue's filters, so a no-JS refresh or search-clear re-renders
-	// detail+pane instead of navigating to the list.
+	// Without JavaScript, Refresh reloads this page.
 	list.RefreshURL = views.ThreadDetailURL(paneBase, thread.ID)
-	list.ClearSearchURL = threadPathWithoutSearch(paneBase, thread.ID)
-	// The pane's htmx endpoint is its own route, addressed by thread path with the
-	// queue's filters: a poll swaps the pane region without re-rendering the whole
-	// conversation, and a filter change re-runs the same query server-side. The
-	// fragment URL uses this request's filters (or the saved queue for deep links)
-	// so refreshes preserve the visible pane state.
-	list.FilterURL = "/threads/" + thread.ID.String() + "/list"
-	list.PartialURL = list.FilterURL
-	paneQuery := r.URL.RawQuery
-	if paneQuery == "" {
-		if queryStart := strings.IndexByte(paneBase, '?'); queryStart >= 0 {
-			paneQuery = paneBase[queryStart+1:]
-		}
-	}
-	if query := inboxFilterQuery(paneQuery); query != "" {
+	list.PartialURL = "/threads"
+	if query := inboxFilterQuery(listReq.URL.RawQuery); query != "" {
 		list.PartialURL += "?" + query
-	}
-	// "Load older" pages the pane in place instead of jumping to the plain inbox:
-	// same cursor query, addressed by the thread path. No-JS keeps working because
-	// it is an ordinary link.
-	if list.NextURL != "" {
-		list.NextURL = views.ThreadDetailURL(list.NextURL, thread.ID)
 	}
 	for i := range list.Threads {
 		if list.Threads[i].Thread.ID == thread.ID {
@@ -894,72 +828,13 @@ func (s *Server) loadSplitPaneList(ctx context.Context, user sqlc.User, r *http.
 	return &list
 }
 
-// HandleThreadList renders just the split view's thread-list pane for htmx, so
-// the pane can poll and take filter changes in place instead of re-rendering the
-// whole conversation document.
-//
-// Access is the same check as the detail page: the thread must exist and the
-// user must have access to its mail account (404 otherwise), because the pane
-// leaks the queue around that thread. Any other request (a plain navigation to
-// this URL) is redirected to the thread page so the endpoint never becomes a
-// second, divergent way to read a list.
-func (s *Server) HandleThreadList(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	user, _ := auth.UserFromContext(ctx)
-	threadID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		s.renderError(w, r, http.StatusBadRequest, "Invalid thread", "That conversation link is not valid.")
-		return
-	}
-	thread, err := s.loadAuthorizedThread(ctx, user, threadID)
-	if err != nil {
-		s.renderError(w, r, http.StatusNotFound, "Thread not found", "This conversation does not exist or you do not have access to its mail account.")
-		return
-	}
-	if !wantsFragment(r) {
-		// Rebuild the target from the route parameter plus allowlisted filter
-		// params instead of redirecting to the raw request URI: a request line such
-		// as `GET //other.example/...` parses as protocol-relative, so echoing the
-		// URI would make this an open redirect.
-		target := "/threads/" + thread.ID.String()
-		if q := inboxFilterQuery(r.URL.RawQuery); q != "" {
-			target += "?" + q
-		}
-		http.Redirect(w, r, target, http.StatusSeeOther) // #nosec G710 -- target is built from the uuid route param and a query allowlist.
-		return
-	}
-	listData := s.loadSplitPaneList(ctx, user, r, thread)
-	if listData == nil {
-		// The pane is suppressed or unloadable: answer with an empty region so htmx
-		// leaves the current DOM alone rather than swapping in an error page.
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	s.rememberInboxQueue(r)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := views.RenderInboxResults(w, *listData); err != nil {
-		slog.ErrorContext(ctx, "render_split_pane_failed", slog.String("error", err.Error()))
-	}
-}
-
 // renderThreadDetail loads a thread's messages and activity and renders the detail page.
 // headerErrors render in the thread header card (transition/assign/merge failures); replyErrors
 // render next to the reply field so a reply failure is never shown twice.
 func (s *Server) renderThreadDetail(w http.ResponseWriter, r *http.Request, user sqlc.User, thread sqlc.Thread, status int, headerErrors, replyErrors []string, replyDraft string) {
 	ctx := r.Context()
 
-	// W4 split layout: the same document also renders the inbox list pane.
-	// `?nolist=1` is the only escape hatch (never set by JS); without it the
-	// detail request's own filter params (status/assignee/account/q) select the
-	// queue shown in the pane. When the request carries no filter query (a deep
-	// link, a bookmark, or a Back reload of a bare /threads/{id}), the pane falls
-	// back to the last-visited inbox queue from the session (same source as the
-	// back link) so it shows a useful queue instead of the bare default.
-	// The pane's row links address the thread by path (/threads/{id}) and carry
-	// this inbox URL's query, so opening a thread from a filtered queue re-renders
-	// the pane with the same filters.
-	listData := s.loadSplitPaneList(ctx, user, r, thread)
+	listData := s.loadThreadList(ctx, user, r, thread)
 	s.rememberInboxQueue(r)
 	var reopensThread *sqlc.Thread
 	reopenCompletedAt := ""
@@ -1135,7 +1010,7 @@ func (s *Server) renderThreadDetail(w http.ResponseWriter, r *http.Request, user
 		w.WriteHeader(status)
 	}
 	if err := views.RenderThreadDetail(w, views.ThreadDetailViewData{
-		WideLayout:         listData != nil, // the split layout needs the wide container
+		WideLayout:         listData != nil,
 		Title:              thread.SubjectDisplay,
 		AppName:            b.Name,
 		AppShortName:       b.ShortName,

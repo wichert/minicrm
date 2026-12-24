@@ -1,6 +1,4 @@
-/* Split-pane list: inertness below the 1280px breakpoint and scroll restoration.
-   The pane is rendered server-side on every detail load and htmx swaps its
-   contents, so both concerns read the pane node at call time. */
+/* Keeps the scroll position of the list when another thread opens beside it. */
 
 const splitListScrollKey = "minicrm:split-list-scroll:";
 
@@ -11,7 +9,7 @@ function splitListScrollStorageKey(win = window) {
 }
 
 export function saveListScroll(doc = document, win = window) {
-  const pane = doc.querySelector("[data-split-list]");
+  const pane = doc.querySelector("[data-view=thread] [data-list-scroll]");
   if (!pane) {
     return;
   }
@@ -23,7 +21,7 @@ export function saveListScroll(doc = document, win = window) {
 }
 
 export function restoreListScroll(doc = document, win = window) {
-  const pane = doc.querySelector("[data-split-list]");
+  const pane = doc.querySelector("[data-view=thread] [data-list-scroll]");
   if (!pane) {
     return;
   }
@@ -42,7 +40,7 @@ export function restoreListScroll(doc = document, win = window) {
 }
 
 export function setupSplitListScroll(doc = document, win = window) {
-  const pane = doc.querySelector("[data-split-list]");
+  const pane = doc.querySelector("[data-view=thread] [data-list-scroll]");
   if (!pane) {
     return;
   }
@@ -80,56 +78,5 @@ export function setupSplitListScroll(doc = document, win = window) {
         scrollQuery.addListener(onScrollQueryChange);
       }
     }
-  }
-}
-
-/* The pane lives in the DOM on every thread detail page, but CSS only shows it at
-   >=1280px. Below the breakpoint the hidden pane must not be reachable, so
-   `inert` (or an aria-hidden/tabindex fallback) is toggled from a matchMedia
-   listener: firing on change means an in-place resize across 1280px updates it
-   without a reload. Pure attribute writes: CSP forbids inline styles/scripts. */
-export function setupSplitListInert(doc = document, win = window) {
-  const pane = doc.querySelector("[data-split-list]");
-  if (!pane || !win.matchMedia) {
-    return;
-  }
-  const query = win.matchMedia("(min-width: 1280px)");
-  function apply() {
-    if (query.matches) {
-      if (pane.inert) {
-        pane.inert = false;
-      } else {
-        pane.removeAttribute("inert");
-        pane.removeAttribute("aria-hidden");
-        pane.querySelectorAll("[data-inert-tabindex]").forEach((el) => {
-          el.tabIndex = Number(el.getAttribute("data-inert-tabindex"));
-          el.removeAttribute("data-inert-tabindex");
-        });
-      }
-      pane.removeAttribute("data-inert-pane");
-      // Same DOM node across a resize, so scrollTop survives natively here; only a
-      // fresh document load needs its saved offset back.
-      restoreListScroll(doc, win);
-    } else {
-      pane.setAttribute("data-inert-pane", "true");
-      if ("inert" in pane) {
-        pane.inert = true;
-      } else {
-        pane.setAttribute("aria-hidden", "true");
-        pane.querySelectorAll("a[href], button, input, select, textarea, summary, [tabindex]").forEach((el) => {
-          if (!el.hasAttribute("data-inert-tabindex")) {
-            el.setAttribute("data-inert-tabindex", String(el.tabIndex));
-            el.tabIndex = -1;
-          }
-        });
-      }
-      // The back link's visibility is handled entirely by CSS (hidden >=1280px).
-    }
-  }
-  apply();
-  if (typeof query.addEventListener === "function") {
-    query.addEventListener("change", apply);
-  } else if (typeof query.addListener === "function") {
-    query.addListener(apply);
   }
 }

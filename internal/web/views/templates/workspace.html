@@ -1,0 +1,23 @@
+{{/* The workspace is one page with two views: the list at full width, or a narrow list with
+     the open thread next to it. data-view on .workspace says which one; the markup is the
+     same and threads.css decides what to show. Below 1280px only one of the two fits. */}}
+{{define "workspace_bar"}}
+<div class="ws-bar">
+  {{if .InThread}}<h2 class="sr-only">Threads</h2>{{else}}<h1 class="sr-only">Threads</h1>{{end}}
+  <div class="tab-strip" data-tab-strip>
+  {{template "inbox_tabs" .}}
+  </div>
+  {{template "inbox_filter_form" .}}
+</div>
+{{end}}
+{{define "workspace_list"}}
+<section class="ws-list" aria-label="Thread list" data-list>
+  <div class="ws-scroll" data-list-scroll>
+  {{template "inbox_results_region" .}}
+  </div>
+  <div class="results-status">
+    {{template "inbox_results_count" .}}
+    <a class="refresh-meta" href="{{.RefreshURL}}" data-refresh-link title="Refresh the list"><span data-refresh-status aria-live="polite">Refresh</span></a>
+  </div>
+</section>
+{{end}}

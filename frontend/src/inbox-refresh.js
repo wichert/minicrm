@@ -17,6 +17,7 @@
 import { resultsContainer, rerenderSelection, setupBulkForm } from "./selection.js";
 import { setupRowLinks, setupRowMenus } from "./rows.js";
 import { setupTabStrips } from "./tabs.js";
+import { markCurrentRow } from "./workspace.js";
 
 export function hasPendingInlineEdit(doc = document, ignoreSelect) {
   const active = doc.activeElement;
@@ -93,13 +94,8 @@ export function setupInboxAutoRefresh() {
   let selectionMode = null;
   let pendingSelection = null;
 
-  // The split pane shows a quiet "Refresh" affordance and no age label: the list
-  // refreshes itself and a ticking "Updated just now" beside a queue the user is
-  // reading is noise, not information.
-  const statusInSplitPane = Boolean(statusEl && statusEl.closest("[data-split-list]"));
-
   function paintStatus() {
-    if (!statusEl || statusInSplitPane) {
+    if (!statusEl) {
       return;
     }
     statusEl.textContent = formatAgo(Date.now() - lastLoadedAt);
@@ -130,7 +126,8 @@ export function setupInboxAutoRefresh() {
     setupRowLinks(region);
     setupRowMenus(region);
     setupBulkForm(region);
-    setupTabStrips(document.querySelector(".inbox-toolbar"));
+    setupTabStrips();
+    markCurrentRow();
     rerenderSelection();
   }
 
@@ -162,11 +159,8 @@ export function setupInboxAutoRefresh() {
         return;
       }
       const target = detail.target;
-      const targetSelector = elt.getAttribute("hx-target");
       if (
-        target !== region &&
-        targetSelector !== "#split-inbox-results-region" &&
-        !(elt === region || region.contains(elt))
+        target !== region && elt !== region
       ) {
         return;
       }
@@ -205,11 +199,6 @@ export function setupInboxAutoRefresh() {
     refreshLink.addEventListener("click", (event) => {
       if (!window.htmx) {
         return; // no hypermedia layer: let the anchor navigate
-      }
-      // Pane links issue their own hx-get so htmx can show its request
-      // indicator. The target's beforeRequest gate below still honors pauses.
-      if (refreshLink.hasAttribute("hx-get")) {
-        return;
       }
       event.preventDefault();
       trigger();

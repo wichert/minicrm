@@ -914,8 +914,6 @@ func buildAccountTestServer(t *testing.T) (*web.Server, *testWebStore, http.Hand
 				srv.HandleReplyThread(w, web.WithChiParam(r, "id", strings.TrimSuffix(rest, "/reply")))
 			case strings.HasSuffix(rest, "/transition"):
 				srv.HandleTransitionThread(w, web.WithChiParam(r, "id", strings.TrimSuffix(rest, "/transition")))
-			case strings.HasSuffix(rest, "/list"):
-				srv.HandleThreadList(w, web.WithChiParam(r, "id", strings.TrimSuffix(rest, "/list")))
 			default:
 				srv.HandleViewThread(w, web.WithChiParam(r, "id", rest))
 			}
@@ -1377,9 +1375,8 @@ func TestInboxCompactChromeFiltersAndRefreshFragment(t *testing.T) {
 	if strings.Contains(body, `>Search</button>`) {
 		t.Fatalf("inbox must not render a dedicated Search button: %s", body)
 	}
-	// The results count moved next to the tab strip.
-	if !strings.Contains(body, `class="inbox-toolbar" data-inbox-toolbar`) || !strings.Contains(body, `class="results-count"`) {
-		t.Fatalf("expected the results area in the tab strip: %s", body)
+	if !strings.Contains(body, `class="results-count"`) {
+		t.Fatalf("expected the number of results: %s", body)
 	}
 	// The customer email stays out of the list, in the title attribute only.
 	if strings.Contains(body, ">lena@client.example<") {
@@ -2178,7 +2175,7 @@ func TestQueueCompleteRowAndBulkComplete(t *testing.T) {
 			t.Fatalf("queue missing %q: %s", want, listBody)
 		}
 	}
-	if !strings.Contains(listBody, `<th scope="col">Thread</th>`) {
+	if !strings.Contains(listBody, `<th scope="col" role="columnheader">Thread</th>`) {
 		t.Fatalf("expected a Thread column in the inbox header: %s", listBody)
 	}
 	// Account and assignee live in the merged metadata line under the subject, not
@@ -2757,9 +2754,6 @@ func TestThreadDetailBackURLAndRefreshControls(t *testing.T) {
 			t.Fatalf("expected detail navigation to preserve filter query %q, got: %s", want, detailHTML)
 		}
 	}
-	if !strings.Contains(detailHTML, `href="/threads/`+threadID.String()+`">Refresh</a>`) {
-		t.Fatalf("expected Refresh button on thread detail page")
-	}
 
 	// Cross-origin Referer must be ignored and fall back to /threads
 	reqEvil := httptest.NewRequest(http.MethodGet, "/threads/"+threadID.String(), nil)
@@ -2907,7 +2901,7 @@ func TestSettingsAttentionAgeDaysRange(t *testing.T) {
 // tag counts: hidden return_to inputs and the Refresh button embed the refresh URL, which
 // carries the same before/id params.
 func findAttentionBeforeLink(body string) []string {
-	return regexp.MustCompile(`<a class="btn btn-secondary" href="(/threads\?[^"]*)">Load older</a>`).FindStringSubmatch(body)
+	return regexp.MustCompile(`<a class="btn btn-secondary"[^>]* href="(/threads\?[^"]*)">Load older</a>`).FindStringSubmatch(body)
 }
 
 func TestNeedsAttentionPagination(t *testing.T) {
@@ -3229,7 +3223,7 @@ func TestReplyContextDetailsRenderOpenForDesktopParity(t *testing.T) {
 // W-rows: the pane's compact age must reuse ThreadAgeBadge's buckets — it is a
 // pure label shortener over the badge's own output, never a second bucketing
 // implementation, so the two can never disagree about how old a thread is.
-func TestPaneAgeLabelShortensThreadAgeBadgeBuckets(t *testing.T) {
+func TestShortAgeShortensThreadAgeBadgeBuckets(t *testing.T) {
 	now := time.Date(2026, 10, 29, 0, 30, 0, 0, time.UTC)
 	// Feed every label ThreadAgeBadge can produce (plus unexpected passthroughs)
 	// through the compact helper and check the pane's label keeps the bucket.
@@ -3241,13 +3235,14 @@ func TestPaneAgeLabelShortensThreadAgeBadgeBuckets(t *testing.T) {
 		{"minutes lose the waiting prefix", "Waiting 12m", "12m"},
 		{"hours lose the waiting prefix", "Waiting 5h", "5h"},
 		{"days lose the waiting prefix", "Waiting 3d", "3d"},
-		{"unknown labels pass through unchanged", "???", "???"},
+		{"relative ages lose the ago suffix", "3d ago", "3d"},
+		{"just now is shortened", "Just now", "now"},
 		{"unexpected labels pass through unchanged", "???", "???"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := views.PaneAgeLabel(tc.waitLabel); got != tc.want {
-				t.Fatalf("PaneAgeLabel(%q) = %q, want %q", tc.waitLabel, got, tc.want)
+			if got := views.ShortAge(tc.waitLabel); got != tc.want {
+				t.Fatalf("ShortAge(%q) = %q, want %q", tc.waitLabel, got, tc.want)
 			}
 		})
 	}
@@ -3255,7 +3250,7 @@ func TestPaneAgeLabelShortensThreadAgeBadgeBuckets(t *testing.T) {
 	// for a 2-day-old thread must match the badge's own bucket, not a recompute.
 	waitSince := time.Date(2026, 10, 27, 10, 0, 0, 0, time.UTC)
 	label, _ := views.ThreadAgeBadge(sqlc.ThreadStatusNew, waitSince, now, "UTC")
-	compact := views.PaneAgeLabel(label)
+	compact := views.ShortAge(label)
 	if compact != strings.TrimPrefix(label, "Waiting ") {
 		t.Fatalf("pane label %q does not shorten badge label %q", compact, label)
 	}

@@ -14,7 +14,7 @@ import { setupRowLinks, setupRowMenus } from "./rows.js";
 import { setupTabStrips, setupTabOverflowResize } from "./tabs.js";
 import { setupInboxAutoRefresh, setupPullToRefresh } from "./inbox-refresh.js";
 import { setupEmailFrames } from "./frames.js";
-import { setupSplitListScroll, setupSplitListInert } from "./split-pane.js";
+import { restoreListScroll, setupSplitListScroll } from "./split-pane.js";
 import { setupKeyboardNav } from "./keys.js";
 import { setupReplyRecipients } from "./recipients.js";
 import { setupReplySheet } from "./reply.js";
@@ -51,8 +51,8 @@ document.addEventListener("DOMContentLoaded", () => {
   setupRowMenus();
   const refresh = setupInboxAutoRefresh();
   setupPullToRefresh(refresh);
+  restoreListScroll();
   setupSplitListScroll();
-  setupSplitListInert();
   setupKeyboardNav();
 
   if ("serviceWorker" in navigator) {

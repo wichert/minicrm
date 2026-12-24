@@ -17,11 +17,12 @@
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="{{asset "app.css"}}">
+  <link rel="stylesheet" href="{{asset "threads.css"}}">
   <script src="{{asset "htmx.min.js"}}" defer></script>
   <script src="{{asset "editor.js"}}" defer></script>
   <script src="{{asset "app.js"}}" defer></script>
 </head>
-<body>
+<body{{if .WideLayout}} class="workspace-page"{{end}}>
   <a class="skip-link" href="#main-content">Skip to content</a>
   <header>
     <nav class="navbar" aria-label="Main">
@@ -39,8 +40,5 @@
     </nav>
     <span class="pull-indicator" data-pull-indicator aria-hidden="true"></span>
   </header>
-  <main id="main-content" class="container{{if .WideLayout}} container-wide{{end}}" data-pull-content tabindex="-1">
-    {{if .Flash.Message}}<div class="flash flash-{{.Flash.Kind}}" role="status">
-      <span>{{.Flash.Message}}</span>
-      <button type="button" class="flash-dismiss" data-flash-dismiss aria-label="Dismiss notice">×</button>
-    </div>{{end}}
+  <main id="main-content" class="container" data-pull-content tabindex="-1">
+    <div id="flash-region">{{template "flash" .Flash}}</div>
