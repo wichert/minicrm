@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { A, B, C, page, region } from "./helpers.js";
 import { pullTransform, setupInboxAutoRefresh, setupPullToRefresh } from "../src/inbox-refresh.js";
 
 /* The pull gesture must never move the navbar. These tests pin the two pieces
@@ -58,6 +59,29 @@ describe("setupInboxAutoRefresh", () => {
     select.focus();
 
     expect(beforeRequest(select).defaultPrevented).toBe(true);
+  });
+});
+
+describe("after htmx replaced the list", () => {
+  it("restores the selection and reports the change once", () => {
+    vi.useFakeTimers();
+    window.htmx = {};
+    page({ ids: [A, B] });
+    const changed = vi.fn();
+    setupInboxAutoRefresh(changed);
+    const old = document.querySelector("[data-inbox-results]");
+    old.querySelector(`[value="${B}"]`).checked = true;
+    const detail = { elt: document.body, target: old };
+    document.body.dispatchEvent(new CustomEvent("htmx:beforeRequest", { cancelable: true, detail }));
+    old.outerHTML = region([B, C]);
+    // htmx sends this from every new element, with the old one as detail.target.
+    for (const element of [document.querySelector("[data-inbox-results]"), document.querySelector(".filter-inline")]) {
+      element.dispatchEvent(new CustomEvent("htmx:afterSwap", { bubbles: true, detail }));
+    }
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(document.querySelector("[data-select-thread]:checked").value).toBe(B);
+    delete window.htmx;
+    vi.useRealTimers();
   });
 });
 

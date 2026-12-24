@@ -58,7 +58,7 @@ function showThumbnail(file, holder) {
 
 const hasFiles = (event) => Boolean(event.dataTransfer) && Array.from(event.dataTransfer.types).includes("Files");
 
-export function setupReplyAttachments(root = document, fetchImpl = (...args) => window.fetch(...args)) {
+export function setupReplyAttachments(root = document, fetchImpl = (...args) => window.fetch(...args), signal) {
   const field = root.querySelector("[data-attachment-field]");
   if (!field) {
     return;
@@ -115,6 +115,7 @@ export function setupReplyAttachments(root = document, fetchImpl = (...args) => 
     if (!entry.file) {
       return; // Rendered by the server.
     }
+    entry.card.toggleAttribute("data-uploading", Boolean(entry.uploading)); // draft.js waits for it.
     const state = entry.uploading ? "Uploading…" : entry.failed ? "Not saved in the draft" : formatSize(entry.size);
     entry.card.querySelector(".attachment-sub").textContent = `${kindLabel(entry.file)} · ${state}`;
   }
@@ -238,7 +239,7 @@ export function setupReplyAttachments(root = document, fetchImpl = (...args) => 
   // then hold a newer version of the file.
   input.addEventListener("cancel", adopt);
   // Browsers restore a selection on back navigation only just before pageshow.
-  window.addEventListener("pageshow", adopt);
+  window.addEventListener("pageshow", adopt, { signal });
   // Otherwise the files of a discarded reply would be sent with the next one.
   form.addEventListener("draftdiscarded", () => update([]));
   form.querySelector("[data-save-draft]")?.addEventListener("click", retry);
@@ -265,7 +266,7 @@ export function setupReplyAttachments(root = document, fetchImpl = (...args) => 
       clearTimeout(idle);
       idle = setTimeout(endDrag, DROP_IDLE_MS);
     },
-    true
+    { capture: true, signal }
   );
   window.addEventListener(
     "drop",
@@ -286,7 +287,7 @@ export function setupReplyAttachments(root = document, fetchImpl = (...args) => 
       const added = dropped.filter((_, index) => !isFolder(index));
       add(added, added.length < dropped.length ? "Folders can’t be attached. Add the files inside them instead." : "");
     },
-    true
+    { capture: true, signal }
   );
 
   update([...entries, ...Array.from(input.files, createEntry)]);

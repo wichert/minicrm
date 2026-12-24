@@ -291,8 +291,17 @@ func (s *Server) rememberInboxQueue(r *http.Request) {
 	if s.sessions == nil || inboxFilterQuery(r.URL.RawQuery) == "" {
 		return
 	}
-	if currentInbox := sanitizeInboxBackURL(r.URL.RequestURI(), r.Host); currentInbox != "" && currentInbox != "/threads" {
-		s.sessions.Put(r.Context(), lastInboxURLSessionKey, currentInbox)
+	if currentInbox := sanitizeInboxBackURL(r.URL.RequestURI(), r.Host); currentInbox != "/threads" {
+		s.setLastInboxURL(r.Context(), currentInbox)
+	}
+}
+
+// setLastInboxURL writes to the session only when the URL changed. Every write saves the
+// whole session, so a list refresh that overlaps with another request could otherwise bring
+// back a flash message that was already shown.
+func (s *Server) setLastInboxURL(ctx context.Context, inboxURL string) {
+	if s.sessions != nil && inboxURL != "" && s.sessions.GetString(ctx, lastInboxURLSessionKey) != inboxURL {
+		s.sessions.Put(ctx, lastInboxURLSessionKey, inboxURL)
 	}
 }
 
@@ -353,7 +362,11 @@ func (s *Server) renderError(w http.ResponseWriter, r *http.Request, status int,
 	b := s.appBranding()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	_ = views.RenderError(w, views.ErrorViewData{
+	render := views.RenderError
+	if wantsFragment(r) {
+		render = views.RenderErrorPanel
+	}
+	_ = render(w, views.ErrorViewData{
 		Title:        heading,
 		AppName:      b.Name,
 		AppShortName: b.ShortName,
@@ -722,11 +735,7 @@ func (s *Server) HandleListThreads(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.sessions != nil {
-		if currentInbox := sanitizeInboxBackURL(r.URL.RequestURI(), r.Host); currentInbox != "" {
-			s.sessions.Put(ctx, lastInboxURLSessionKey, currentInbox)
-		}
-	}
+	s.setLastInboxURL(ctx, sanitizeInboxBackURL(r.URL.RequestURI(), r.Host))
 
 	b := s.appBranding()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -812,7 +821,6 @@ func (s *Server) loadThreadList(ctx context.Context, user sqlc.User, r *http.Req
 		}
 		return nil
 	}
-	list.InThread = true
 	list.PaneLinksBaseURL = paneBase
 	// Without JavaScript, Refresh reloads this page.
 	list.RefreshURL = views.ThreadDetailURL(paneBase, thread.ID)
@@ -834,7 +842,12 @@ func (s *Server) loadThreadList(ctx context.Context, user sqlc.User, r *http.Req
 func (s *Server) renderThreadDetail(w http.ResponseWriter, r *http.Request, user sqlc.User, thread sqlc.Thread, status int, headerErrors, replyErrors []string, replyDraft string) {
 	ctx := r.Context()
 
-	listData := s.loadThreadList(ctx, user, r, thread)
+	// The page that asks for a fragment already has the list.
+	fragment := wantsFragment(r)
+	var listData *views.InboxViewData
+	if !fragment {
+		listData = s.loadThreadList(ctx, user, r, thread)
+	}
 	s.rememberInboxQueue(r)
 	var reopensThread *sqlc.Thread
 	reopenCompletedAt := ""
@@ -1009,7 +1022,11 @@ func (s *Server) renderThreadDetail(w http.ResponseWriter, r *http.Request, user
 	if status != http.StatusOK {
 		w.WriteHeader(status)
 	}
-	if err := views.RenderThreadDetail(w, views.ThreadDetailViewData{
+	render := views.RenderThreadDetail
+	if fragment {
+		render = views.RenderThreadPanel
+	}
+	if err := render(w, views.ThreadDetailViewData{
 		WideLayout:         listData != nil,
 		Title:              thread.SubjectDisplay,
 		AppName:            b.Name,

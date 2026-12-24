@@ -27,23 +27,23 @@ thread table, and the truncation/pagination footer.
 {{template "inbox_bulk_bar" .}}
 {{template "inbox_table" .}}
 {{if .SortTruncated}}<p class="list-truncated">Longest waiting shows at most 100 threads. Use search or filters to narrow the queue.</p>{{end}}
-{{if .NextURL}}<p class="list-footer"><span class="list-footer-count">{{if .TotalCount}}{{.TotalCount}} threads{{else}}More threads{{end}}</span> <a class="btn btn-secondary" hx-get="{{.NextURL}}" hx-target="#inbox-results-region" hx-swap="outerHTML" hx-push-url="{{not .InThread}}" href="{{.NextURL}}">Load older</a></p>{{end}}
+{{if .NextURL}}<p class="list-footer"><span class="list-footer-count">{{if .TotalCount}}{{.TotalCount}} threads{{else}}More threads{{end}}</span> <a class="btn btn-secondary" hx-get="{{.NextURL}}" hx-target="#inbox-results-region" hx-swap="outerHTML" hx-sync="#inbox-results-region:replace" href="{{.NextURL}}">Load older</a></p>{{end}}
 {{end}}
 {{/* inbox_results_region is the swapped element itself: the region contents plus
      the polling contract. It lives in the template (rather than only in the page)
      because the fragment response replaces the whole element (hx-swap="outerHTML"),
      so the re-inserted copy must carry the same hx-* attributes and the same id.
 
-     hx-push-url is deliberately "false": a poll must not touch the address bar.
-     Filter changes push their own URL (see inbox_filter_form), so a reload or a
-     bookmark reproduces the list the user is looking at. */}}
+     hx-get is also how route.js knows which filters the list has: when they change, it
+     updates the address bar. A poll waits its turn, while a filter change replaces a
+     request that is still running. */}}
 {{define "inbox_results_region"}}
 <div data-inbox-results id="inbox-results-region"{{if .NextURL}} data-has-more{{end}}
      hx-get="{{.PartialURL}}"
      hx-trigger="every 60s, refresh from:body"
      hx-target="this"
      hx-swap="outerHTML"
-     hx-push-url="false">
+     hx-sync="this:drop">
 {{template "inbox_results" .}}
 </div>
 {{end}}

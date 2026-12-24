@@ -3,7 +3,7 @@
      same and threads.css decides what to show. Below 1280px only one of the two fits. */}}
 {{define "workspace_bar"}}
 <div class="ws-bar">
-  {{if .InThread}}<h2 class="sr-only">Threads</h2>{{else}}<h1 class="sr-only">Threads</h1>{{end}}
+  <h1 class="sr-only">Threads</h1>
   <div class="tab-strip" data-tab-strip>
   {{template "inbox_tabs" .}}
   </div>

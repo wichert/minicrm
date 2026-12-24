@@ -5,7 +5,7 @@ JavaScript it is an ordinary link to the filtered list.
 inbox_tabs_oob is the same strip plus hx-swap-oob="true": a list refresh returns it so the
 counts and the active tab stay current. Keeping the wrapper separate means page renders
 carry no OOB marker. */}}
-{{define "inbox_tab_attrs"}}href="{{.URL}}" hx-get="{{.URL}}" hx-target="#inbox-results-region" hx-swap="outerHTML" hx-push-url="{{.Push}}"{{if .Current}} aria-current="true"{{end}}{{end}}
+{{define "inbox_tab_attrs"}}href="{{.URL}}" hx-get="{{.URL}}" hx-target="#inbox-results-region" hx-swap="outerHTML" hx-sync="#inbox-results-region:replace"{{if .Current}} aria-current="true"{{end}}{{end}}
 {{define "inbox_tabs_links"}}
     {{range .MainTabs}}<a class="tab" {{template "inbox_tab_attrs" .}}>{{.Label}} <span class="count-pill">{{.Count}}</span></a>
     {{end}}<details class="row-menu tab-more" data-row-menu{{if .ActiveMoreTab}} data-active-more="true"{{end}}>

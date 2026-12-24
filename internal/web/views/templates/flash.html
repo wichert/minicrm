@@ -1,3 +1,4 @@
+{{define "flash_region"}}<div id="flash-region">{{template "flash" .Flash}}</div>{{end}}
 {{define "flash"}}{{if .Message}}<div class="flash flash-{{.Kind}}" role="status">
       <span>{{.Message}}</span>
       <button type="button" class="flash-dismiss" data-flash-dismiss aria-label="Dismiss notice">×</button>

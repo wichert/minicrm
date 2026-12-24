@@ -1,5 +1,5 @@
 {{/* Without a list (?nolist=1, or the list could not be loaded) the thread is shown alone. */}}
-<div class="workspace{{if not .List}} ws-solo{{end}}" data-workspace data-view="thread">
+<div class="workspace{{if not .List}} ws-solo{{end}}" data-workspace data-view="thread" data-list-title="Threads — {{template "app_name" .}}">
 {{with .List}}{{template "workspace_bar" .}}{{end}}
 <div class="ws-body">
 {{with .List}}{{template "workspace_list" .}}{{end}}

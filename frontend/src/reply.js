@@ -1,8 +1,8 @@
 /* Mobile reply sheet + Cmd/Ctrl+Enter send. */
 
-export function setupReplySheet() {
-  const replyCard = document.querySelector(".reply-card");
-  const stickyBar = document.querySelector(".reply-sticky-bar");
+export function setupReplySheet(root = document, signal) {
+  const replyCard = root.querySelector(".reply-card");
+  const stickyBar = root.querySelector(".reply-sticky-bar");
   if (!replyCard || !stickyBar) {
     return;
   }
@@ -50,7 +50,8 @@ export function setupReplySheet() {
       return;
     }
     closeReplySheet();
-  });
+  }, { signal });
+  signal?.addEventListener("abort", () => delete document.body.dataset.replySheetOpen);
 
   // Cmd/Ctrl+Enter sends from both the plain-text textarea and the rich-text
   // ProseMirror editor. Bound at form level because editor.js hides the textarea,

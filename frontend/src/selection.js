@@ -23,6 +23,14 @@ export function enterSelectionMode() {
   }
 }
 
+export function clearSelection() {
+  document.querySelectorAll("[data-select-thread]:checked").forEach((check) => {
+    check.checked = false;
+  });
+  resultsContainer()?.removeAttribute("data-selection-mode");
+  rerenderSelection();
+}
+
 // Recount the current selection after a swap re-applied checked ids.
 export function rerenderSelection() {
   if (refreshSelectionFn) {

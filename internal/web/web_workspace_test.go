@@ -82,7 +82,7 @@ func TestRowLinksNextToThreadCarryInboxQuery(t *testing.T) {
 		t.Fatalf("GET pane row link status = %d, want 200", rec2.Code)
 	}
 	body2 := rec2.Body.String()
-	if !strings.Contains(body2, "<h1>Linked row thread") {
+	if !strings.Contains(body2, `data-thread-heading>Linked row thread`) {
 		t.Error("following a pane row link must render that thread's detail")
 	}
 	// Round-trip: the pane on the new page still shows status=new and the anchor
@@ -172,10 +172,10 @@ func TestWorkspaceShowsListAndThread(t *testing.T) {
 
 	thread := getPage(t, router, "/threads/"+openID.String())
 	wantAll(t, "thread page", thread, `data-workspace data-view="thread"`, `<body class="workspace-page">`,
-		`id="thread-panel" aria-label="Thread" data-thread-id="`+openID.String()+`"`, "<h1>Open thread</h1>",
+		`id="thread-panel" aria-label="Thread" data-thread-id="`+openID.String()+`"`, `data-thread-heading>Open thread</h1>`,
 		`href="/threads/`+otherID.String()+`"`,
 		`data-row-href="/threads/`+openID.String()+`" aria-current="true"`)
-	for tag, want := range map[string]int{"<h1": 1, `class="filter-inline"`: 1, `id="inbox-results-region"`: 1, `id="inbox-tabs"`: 1} {
+	for tag, want := range map[string]int{"<h1": 2, `class="filter-inline"`: 1, `id="inbox-results-region"`: 1, `id="inbox-tabs"`: 1} {
 		if got := strings.Count(thread, tag); got != want {
 			t.Errorf("thread page has %d of %s, want %d", got, tag, want)
 		}
@@ -208,18 +208,18 @@ func TestListRowsAreTheSameNextToThread(t *testing.T) {
 func TestThreadPageWithoutList(t *testing.T) {
 	router, openID, otherID, _ := workspaceStore(t)
 	body := getPage(t, router, "/threads/"+openID.String()+"?nolist=1")
-	wantAll(t, "page without list", body, "ws-solo", "<h1>Open thread</h1>", `class="back-link"`)
+	wantAll(t, "page without list", body, "ws-solo", `data-thread-heading>Open thread</h1>`, `class="back-link"`)
 	wantNone(t, "page without list", body, "ws-list", "ws-bar", otherID.String(), "workspace-page")
 }
 
-// All list controls load the list from /threads, whether or not a thread is open. Only
-// without a thread may they change the address bar.
+// All list controls load the list from /threads, whether or not a thread is open.
+// route.js updates the address bar.
 func TestListControlsNextToThread(t *testing.T) {
 	router, openID, _, _ := workspaceStore(t)
 	const query = "?status=new&sort=longest_waiting&account=support&q=thread"
 	const escaped = "?status=new&amp;sort=longest_waiting&amp;account=support&amp;q=thread"
 	const tab = "/threads?status=in_progress&amp;account=support&amp;q=thread&amp;sort=longest_waiting"
-	for path, push := range map[string]string{"/threads": "true", "/threads/" + openID.String(): "false"} {
+	for _, path := range []string{"/threads", "/threads/" + openID.String()} {
 		list := listSection(t, getPage(t, router, path+query))
 		wantAll(t, path, list,
 			`action="/threads"`, `name="q" value="thread"`, `value="longest_waiting" selected`,
@@ -227,7 +227,7 @@ func TestListControlsNextToThread(t *testing.T) {
 			`name="status" id="inbox-status" value="new"`,
 			`hx-get="/threads`+escaped+`"`,
 			`href="`+path+escaped+`" data-refresh-link`,
-			`href="`+tab+`" hx-get="`+tab+`" hx-target="#inbox-results-region" hx-swap="outerHTML" hx-push-url="`+push+`"`,
+			`href="`+tab+`" hx-get="`+tab+`" hx-target="#inbox-results-region" hx-swap="outerHTML" hx-sync="#inbox-results-region:replace"`,
 			`class="search-clear" href="/threads?account=support&amp;sort=longest_waiting&amp;status=new"`)
 		wantNone(t, path, list, "hx-swap-oob")
 	}
@@ -243,6 +243,37 @@ func TestListFragmentUpdatesTabsCountAndStatus(t *testing.T) {
 		`id="inbox-status" value="completed" hx-swap-oob="true"`,
 		`<summary class="tab tab-more-trigger">Completed`)
 	wantNone(t, "fragment", body, "<html", "bulk-spam-form", "data-select-thread")
+}
+
+// A page that already has the list asks for the thread alone.
+func TestThreadPanelFragment(t *testing.T) {
+	router, openID, otherID, _ := workspaceStore(t)
+	body := getPage(t, router, "/threads/"+openID.String()+"?status=new", "HX-Request", "true")
+	wantAll(t, "panel", body, "<title>Open thread — ", `id="thread-panel" aria-label="Thread" data-thread-id="`+openID.String()+`"`,
+		`<div id="flash-region">`, `class="back-link" href="/threads?status=new"`, `data-draft-url="/threads/`+openID.String()+`/draft"`)
+	wantNone(t, "panel", body, "<html", "ws-list", "ws-bar", otherID.String())
+}
+
+// The panel request has the same access rule as the page (AGENTS.md invariant 5), and
+// answers with an error that fits in the panel.
+func TestThreadPanelFragmentEnforcesAccountAccess(t *testing.T) {
+	_, store, router, _, _ := buildAccountTestServer(t)
+	hidden := uuid.New()
+	store.threads[hidden] = sqlc.Thread{
+		ID: hidden, AccountID: "billing", SubjectDisplay: "Billing secret", Status: sqlc.ThreadStatusNew,
+		CustomerEmail: "billing@client.example", LastMessageAt: time.Now().UTC(),
+	}
+	for _, id := range []uuid.UUID{hidden, uuid.New()} {
+		req := httptest.NewRequest(http.MethodGet, "/threads/"+id.String(), nil)
+		req.Header.Set("HX-Request", "true")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("status = %d, want 404", rec.Code)
+		}
+		wantAll(t, "error", rec.Body.String(), `id="thread-panel"`, "Thread not found")
+		wantNone(t, "error", rec.Body.String(), "<html", "Billing secret", "data-thread-id")
+	}
 }
 
 func TestLoadOlderReplacesList(t *testing.T) {
@@ -280,7 +311,7 @@ func TestViewThreadKeepsThreadQueryOverride(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET with ?thread= override status = %d, want 200", rec.Code)
 	}
-	if body := rec.Body.String(); !strings.Contains(body, "<h1>Query thread") {
+	if body := rec.Body.String(); !strings.Contains(body, `data-thread-heading>Query thread`) {
 		t.Error("the legacy ?thread= override must still identify the rendered thread")
 	}
 }

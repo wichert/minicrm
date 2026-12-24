@@ -129,23 +129,33 @@ The UI is **server-rendered HTML with progressive enhancement**. There is no SPA
 
 **Workspace.** `/threads` and `/threads/{id}` are the same page in two views: `<div class="workspace" data-view="list|thread">` with the bar (tabs and filters), the list (`workspace.html`) and the open thread (`thread_panel.html`). The markup is identical in both views; `static/threads.css` decides what to show from `data-view` and the width of the window. From 1280px the list and the thread sit side by side and scroll separately; below that only one of them shows and the page scrolls. The list always loads and polls `/threads?<filters>`, also next to a thread. Every row contains everything, and CSS shows it as one line or two. `?nolist=1`, or a list that cannot be loaded, leaves the thread on its own.
 
-**Hypermedia layer (htmx 2.0.4).** htmx is a vendored static file (`internal/web/static/htmx.min.js`, SHA-256 pinned in `static/vendor/README.md`), not a build dependency. It owns exactly two behaviours:
+**The list: htmx 2.0.4.** htmx is a vendored static file (`internal/web/static/htmx.min.js`, SHA-256 pinned in `static/vendor/README.md`), not a build dependency. It replaces the list and nothing else:
 
-1. **List region swaps.** The results region carries its own polling contract:
-   ```html
-   <div data-inbox-results id="inbox-results-region"
-        hx-get="/threads?..." hx-trigger="every 60s, refresh from:body"
-        hx-target="this" hx-swap="outerHTML" hx-push-url="false">
-   ```
-   The fragment response is the region plus out-of-band replacements for the results count and the status tab strip, which live outside the swapped element, and for the hidden status field of the filter form.
-2. **Filter selects.** They submit with `hx-get`/`hx-include="closest form"`/`hx-push-url="true"`; the plain `<form method="get">` and its `<noscript>` submit button remain, so filtering works without JS.
+```html
+<div data-inbox-results id="inbox-results-region"
+     hx-get="/threads?..." hx-trigger="every 60s, refresh from:body"
+     hx-target="this" hx-swap="outerHTML" hx-sync="this:drop">
+```
+
+The tabs, the selects, the search form and **Load older** request the same fragment. The answer is the region plus out-of-band replacements for what lives outside it: the results count, the status tabs and the hidden status field of the filter form. Without JavaScript they are plain links and a plain `<form method="get">` with a `<noscript>` submit button.
+
+**The open thread: `route.js`.** With `HX-Request: true`, `GET /threads/{id}` answers with `<title>`, the panel and the notice (`thread_panel_fragment`) instead of the whole page. Access checks and audit logging are the same. An error comes back in the shape of a panel too, and an expired session as `401`, because the page may hold unsent text and must not navigate by itself. `route.js` puts the parts in place and owns the browser history:
+
+| Action | History |
+|---|---|
+| Open a thread from the list | push `/threads/{id}?<filters>` |
+| Switch to another thread | replace |
+| Close | back, or replace when the thread was loaded directly |
+| Change a filter | push in the list, replace next to a thread |
+
+So Back always closes the thread. `panel.js` sets up the scripts of a thread and removes their listeners when it makes way. Before that it saves the draft, and asks when that is impossible.
 
 Mutating actions (transition, assign, reopen & merge, reply, bulk actions) stay ordinary `POST` forms with redirect-with-flash — server-side redirects, the `data-confirm` `<dialog>` flow, and CSRF protection all keep working unchanged.
 
 **CSP constraint.** `script-src 'self'` forbids inline script and `eval`. htmx compiles trigger *filters* (`every 60s [cond]`) with `new Function`, so triggers are unconditional and behavioural gating is done in a `htmx:beforeRequest` listener that calls `event.preventDefault()` (see `frontend/src/inbox-refresh.js`, `isPaused()`). `htmx.config.allowEval` is therefore set to `false` in the `htmx-config` meta tag (`layout_header.html`).
 
-**No page copies in the browser.** The same meta tag sets `historyCacheSize` to `0`, so htmx never stores pages with customer data in `localStorage`, and `refreshOnHistoryMiss`, so Back loads the page from the server instead.
+**No page copies in the browser.** The same meta tag turns off htmx's own history (`historyEnabled`, `historyCacheSize`), so pages with customer data are never stored in `localStorage`.
 
-**JavaScript layer (`frontend/src/` → `internal/web/static/app.js`).** Written as ES modules and bundled/minified by `esbuild` (`cd frontend && npm run build`). The bundle is committed and CI fails if it is stale. Modules: `inbox-refresh.js` (pause logic, selection restore across swaps, pull-to-refresh), `draft.js` (reply draft autosave with revision/409 conflict handling), `selection.js` (bulk selection), `rows.js`, `tabs.js`, `chrome.js`, `frames.js` (sandboxed email iframe sizing), `split-pane.js`, `keys.js` (keyboard navigation), `reply.js` (reply sheet). `draft.js` is unit-tested with vitest + jsdom; see [`docs/testing.md`](./testing.md).
+**JavaScript layer (`frontend/src/` → `internal/web/static/app.js`).** Written as ES modules and bundled/minified by `esbuild` (`cd frontend && npm run build`). The bundle is committed and CI fails if it is stale. Modules: `inbox-refresh.js` (pause logic, selection restore across swaps, pull-to-refresh), `route.js` (opening and closing threads, browser history), `panel.js` (setup and clean-up of the open thread), `position.js` (place in the list), `draft.js` (reply draft autosave with revision/409 conflict handling), `selection.js` (bulk selection), `rows.js`, `tabs.js`, `chrome.js`, `frames.js` (sandboxed email iframe sizing), `keys.js` (keyboard navigation), `reply.js` (reply sheet). They are unit-tested with vitest + jsdom; see [`docs/testing.md`](./testing.md).
 
 The reply editor is the one deliberate exception: a ProseMirror bundle (`frontend/editor.js` → `static/editor.js`) that hides a `<textarea>` and dispatches an `editorchange` event on the form, so `draft.js` and the reply form stay plain HTML controls.

@@ -7,18 +7,15 @@
 
    The list swap itself is htmx's job (see inbox-refresh.js). */
 
-import { setupReplyAttachments } from "./attachments.js";
-import { setupDraftForms } from "./draft.js";
 import { currentBulkForm, setupBulkForm, setupLongPress } from "./selection.js";
 import { setupRowLinks, setupRowMenus } from "./rows.js";
 import { setupTabStrips, setupTabOverflowResize } from "./tabs.js";
 import { setupInboxAutoRefresh, setupPullToRefresh } from "./inbox-refresh.js";
-import { setupEmailFrames } from "./frames.js";
-import { restoreListScroll, setupSplitListScroll } from "./split-pane.js";
 import { setupKeyboardNav } from "./keys.js";
-import { setupReplyRecipients } from "./recipients.js";
-import { setupReplySheet } from "./reply.js";
-import { setupAutoSubmit, setupConfirmDialog, setupFilterAutoSubmit, setupFlashDismiss, setupMessageToggle } from "./chrome.js";
+import { mountPanel } from "./panel.js";
+import { listChanged, reloadThread, setupRoute, threadIsOpen } from "./route.js";
+import { sideBySide } from "./workspace.js";
+import { setupConfirmDialog, setupFilterAutoSubmit, setupFlashDismiss } from "./chrome.js";
 
 document.addEventListener("DOMContentLoaded", () => {
   // Progressive enhancement flag: bulk-bar and selection-mode styling in app.css
@@ -34,25 +31,22 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   setupFilterAutoSubmit();
-  setupAutoSubmit();
   setupTabStrips();
   setupTabOverflowResize();
-  setupDraftForms();
   setupBulkForm();
   setupConfirmDialog(currentBulkForm);
   setupLongPress();
   setupFlashDismiss();
-  setupEmailFrames();
-  setupMessageToggle();
-  setupReplySheet();
-  setupReplyAttachments();
-  setupReplyRecipients();
   setupRowLinks();
   setupRowMenus();
-  const refresh = setupInboxAutoRefresh();
-  setupPullToRefresh(refresh);
-  restoreListScroll();
-  setupSplitListScroll();
+  mountPanel();
+  const refresh = setupInboxAutoRefresh(listChanged);
+  setupPullToRefresh({
+    ...refresh,
+    // Pull down on what is on screen: the thread, or the list.
+    trigger: () => (threadIsOpen() && !sideBySide() ? reloadThread() : refresh.trigger()),
+  });
+  setupRoute();
   setupKeyboardNav();
 
   if ("serviceWorker" in navigator) {

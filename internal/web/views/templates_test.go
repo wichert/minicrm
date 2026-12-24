@@ -31,7 +31,7 @@ func TestEmbeddedTemplatesParse(t *testing.T) {
 	used := map[string]bool{}
 	for _, set := range [][]string{
 		workspaceTemplates,
-		{"flash.html", "layout_header.html", "inbox_body.html", "thread_detail.html", "layout_footer.html"},
+		{"flash.html", "page_title.html", "layout_header.html", "inbox_body.html", "thread_detail.html", "layout_footer.html"},
 		{"settings_audit_table.html", "settings_body.html", "activity_body.html", "error_body.html"},
 		{"email_body.html"},
 	} {

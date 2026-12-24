@@ -23,8 +23,9 @@ function textDocument(text) {
 }
 function plainText(doc) { return doc.textBetween(0, doc.content.size, "\n", "\n"); }
 
-document.addEventListener("DOMContentLoaded", () => {
-  document.querySelectorAll("form[data-draft-url]").forEach(form => {
+// app.js sends this for every thread it shows, before it sets up the draft.
+document.addEventListener("minicrm:mount", ({detail: {root, signal}}) => {
+  root.querySelectorAll("form[data-draft-url]").forEach(form => {
     const field = form.querySelector("textarea[name=body_text]");
     const formatting = form.querySelector("input[name=body_formatting]");
     const controls = form.querySelector("[data-editor-controls]");
@@ -80,5 +81,6 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!field.value.trim()) { e.preventDefault(); if (rich) view.focus(); else field.focus(); }
     });
     formatting.disabled = false; field.hidden = true; field.required = false; controls.hidden = false; updateButtons();
+    signal.addEventListener("abort", () => view.destroy());
   });
 });

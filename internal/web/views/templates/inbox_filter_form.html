@@ -1,11 +1,10 @@
 {{define "inbox_status_field"}}<input type="hidden" name="status" id="inbox-status" value="{{.StatusFilter}}">{{end}}
 {{define "inbox_status_field_oob"}}<input type="hidden" name="status" id="inbox-status" value="{{.StatusFilter}}" hx-swap-oob="true">{{end}}
 {{define "inbox_filter_form"}}
-{{/* Each select replaces the list through htmx: hx-include carries the rest of the form
-     (status, search, the other selects). Without JavaScript the form is submitted to
+{{/* Searching and each select replace the list through htmx: hx-include carries the rest
+     of the form (status, search, the other selects). Without JavaScript the form is submitted to
      /threads, and <noscript> supplies the Filter button. */}}
-<form method="get" action="/threads" class="filter-inline">
-
+<form method="get" action="/threads" class="filter-inline" hx-get="/threads" hx-trigger="submit" hx-target="#inbox-results-region" hx-swap="outerHTML" hx-sync="#inbox-results-region:replace">
 	{{template "inbox_status_field" .}}
 	<label class="inline-field search-field">
 		<span class="search-icon" aria-hidden="true">
@@ -18,7 +17,7 @@
 	{{if .ShowAssigneeUI}}
 	<label class="inline-field inline-field-compact">
 		<span class="sr-only">Assignee</span>
-		<select name="assignee" hx-get="/threads" data-filter-select hx-include="closest form" hx-target="#inbox-results-region" hx-swap="outerHTML" hx-push-url="{{not .InThread}}" aria-label="Assignee">
+		<select name="assignee" hx-get="/threads" data-filter-select hx-include="closest form" hx-target="#inbox-results-region" hx-swap="outerHTML" hx-sync="#inbox-results-region:replace" aria-label="Assignee">
 			<option value="" {{if eq .AssigneeFilter ""}}selected{{end}}>Anyone</option>
 			<option value="me" {{if eq .AssigneeFilter "me"}}selected{{end}}>Assigned to me</option>
 			<option value="unassigned" {{if eq .AssigneeFilter "unassigned"}}selected{{end}}>Unassigned</option>
@@ -31,7 +30,7 @@
 	{{if .ShowAccountUI}}
 	<label class="inline-field inline-field-compact">
 		<span class="sr-only">Account</span>
-		<select name="account" hx-get="/threads" data-filter-select hx-include="closest form" hx-target="#inbox-results-region" hx-swap="outerHTML" hx-push-url="{{not .InThread}}" aria-label="Account">
+		<select name="account" hx-get="/threads" data-filter-select hx-include="closest form" hx-target="#inbox-results-region" hx-swap="outerHTML" hx-sync="#inbox-results-region:replace" aria-label="Account">
 			<option value="">All accounts</option>
 			{{range .Accounts}}
 			<option value="{{.ID}}" {{if eq .ID $.AccountFilter}}selected{{end}}>{{.Name}}</option>
@@ -41,7 +40,7 @@
 	{{end}}
 	<label class="inline-field inline-field-compact">
 		<span class="sr-only">Sort</span>
-		<select name="sort" hx-get="/threads" data-filter-select hx-include="closest form" hx-target="#inbox-results-region" hx-swap="outerHTML" hx-push-url="{{not .InThread}}" aria-label="Sort threads">
+		<select name="sort" hx-get="/threads" data-filter-select hx-include="closest form" hx-target="#inbox-results-region" hx-swap="outerHTML" hx-sync="#inbox-results-region:replace" aria-label="Sort threads">
 			<option value="newest" {{if ne .Sort "longest_waiting"}}selected{{end}}>Newest</option>
 			<option value="longest_waiting" {{if eq .Sort "longest_waiting"}}selected{{end}}>Longest waiting</option>
 		</select>

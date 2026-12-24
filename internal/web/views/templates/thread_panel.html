@@ -1,14 +1,31 @@
 {{/* thread_panel is the open thread: the part of the workspace that changes when another
-     thread is opened. It is used for the whole page and as the answer to an htmx request. */}}
+     thread is opened. thread_panel_fragment is the answer to a request from a page that
+     already has the list: route.js puts each part in its place. */}}
+{{define "thread_panel_fragment"}}<title>{{template "page_title" .}}</title>
+{{template "thread_panel" .}}
+{{template "flash_region" .}}{{end}}
 {{define "thread_panel"}}
 <section class="ws-thread" id="thread-panel" aria-label="Thread" data-thread-id="{{.Thread.ID}}">
 <div class="thread-top-bar">
-  <a class="back-link" href="{{if .BackURL}}{{.BackURL}}{{else}}/threads{{end}}">&larr; Back to threads</a>
+  <a class="back-link" href="{{if .BackURL}}{{.BackURL}}{{else}}/threads{{end}}" data-close-thread>&larr; Back to threads</a>
+  {{/* The position depends on the list next to the thread, so position.js fills it in. */}}
+  <div class="thread-nav" data-thread-nav hidden>
+    <span class="thread-position" data-thread-position></span>
+    <button type="button" class="btn-icon" data-previous-thread aria-label="Previous thread" title="Previous thread">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>
+    </button>
+    <button type="button" class="btn-icon" data-next-thread aria-label="Next thread" title="Next thread">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <button type="button" class="btn-icon thread-close" data-close-thread aria-label="Close thread" title="Close thread">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
 </div>
 <div class="card thread-header-card">
   <div class="thread-header">
     <div>
-      <h1>{{.Thread.SubjectDisplay}}</h1>
+      <h1 tabindex="-1" data-thread-heading>{{.Thread.SubjectDisplay}}</h1>
       <ul class="meta-list">
         <li><span class="{{statusBadgeClass .Thread.Status}}">{{statusLabel .Thread.Status}}</span></li>
         {{if .WaitLabel}}<li><span class="wait-badge wait-{{.WaitUrgency}}">{{.WaitLabel}}</span></li>{{end}}

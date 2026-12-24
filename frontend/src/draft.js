@@ -31,7 +31,10 @@ export function createDraftAutoSaver({
     conflicted: false,
     sending: false,
     initialized: false,
+    wasSaved: false,
   };
+  let opened = ""; // What the form held when it was set up.
+  let busy = Promise.resolve(); // The request that is running.
 
   // attachments.js keeps these fields up to date; its file input holds what is not uploaded.
   const attachmentIds = () => Array.from(form.querySelectorAll("input[name=draft_attachment]:checked"), (input) => input.value);
@@ -59,7 +62,7 @@ export function createDraftAutoSaver({
     const attachments = discard ? [] : attachmentIds();
     state.saving = true;
     status.textContent = "Saving…";
-    return Promise.resolve(
+    busy = Promise.resolve(
       fetchImpl(form.dataset.draftUrl, {
         method: "PUT",
         credentials: "same-origin",
@@ -80,6 +83,7 @@ export function createDraftAutoSaver({
       .then((draft) => {
         revision.value = draft.revision;
         state.saved = JSON.stringify([value, format, attachments]);
+        state.wasSaved = true;
         if (discard && text() === before) {
           field.value = "";
           formatting.value = "";
@@ -103,10 +107,11 @@ export function createDraftAutoSaver({
       .finally(() => {
         state.saving = false;
       });
+    return busy;
   }
 
   function load() {
-    return Promise.resolve(
+    busy = Promise.resolve(
       fetchImpl(form.dataset.draftUrl, { credentials: "same-origin" })
     )
       .then((response) => {
@@ -130,6 +135,24 @@ export function createDraftAutoSaver({
       .catch(() => {
         status.textContent = "Could not check draft. Reload before sending.";
       });
+    return busy;
+  }
+
+  // Saves what is not saved yet, after waiting for a save or an upload that is running.
+  // Resolves to false when something cannot be saved.
+  async function flush() {
+    if (!state.initialized && snapshot() === opened && !hasUnsavedFiles()) {
+      return true;
+    }
+    while (form.querySelector("[data-uploading]")) {
+      await new Promise((resolve) => form.addEventListener("attachmentschange", resolve, { once: true }));
+    }
+    await busy;
+    if (state.initialized && snapshot() !== state.saved) {
+      clearTimeoutImpl(state.timer);
+      await save(false);
+    }
+    return state.initialized && !state.conflicted && snapshot() === state.saved && !hasUnsavedFiles();
   }
 
   function changed() {
@@ -167,7 +190,8 @@ export function createDraftAutoSaver({
     state.sending = true;
   }
 
-  function bind() {
+  function bind(signal) {
+    opened = snapshot();
     field.addEventListener("input", changed);
     form.addEventListener("editorchange", changed);
     form.addEventListener("attachmentschange", attachmentsChanged);
@@ -186,7 +210,8 @@ export function createDraftAutoSaver({
       });
     }
     form.addEventListener("submit", onSubmit);
-    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("beforeunload", onBeforeUnload, { signal });
+    signal?.addEventListener("abort", () => clearTimeoutImpl(state.timer));
     load();
   }
 
@@ -196,6 +221,7 @@ export function createDraftAutoSaver({
     load,
     changed,
     save,
+    flush,
     schedule,
     snapshot,
     onBeforeUnload,
@@ -206,7 +232,7 @@ export function createDraftAutoSaver({
   };
 }
 
-export function setupDraftForms(root = document) {
+export function setupDraftForms(root = document, signal) {
   return Array.from(root.querySelectorAll("form[data-draft-url]")).map((form) => {
     const saver = createDraftAutoSaver({
       form,
@@ -215,7 +241,7 @@ export function setupDraftForms(root = document) {
       status: form.querySelector("[data-draft-status]"),
       formatting: form.querySelector("input[name=body_formatting]"),
     });
-    saver.bind();
+    saver.bind(signal);
     return saver;
   });
 }

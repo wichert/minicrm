@@ -75,8 +75,8 @@ export function observeEmailFrame(frame) {
   }
 }
 
-export function setupEmailFrames() {
-  document.querySelectorAll("[data-load-images]").forEach((button) => {
+export function setupEmailFrames(root = document, signal) {
+  root.querySelectorAll("[data-load-images]").forEach((button) => {
     button.addEventListener("click", () => {
       const frame = button.closest(".message").querySelector(".email-frame");
       try {
@@ -102,7 +102,7 @@ export function setupEmailFrames() {
     });
   });
 
-  document.querySelectorAll(".email-frame").forEach((frame) => {
+  root.querySelectorAll(".email-frame").forEach((frame) => {
     frame.addEventListener("load", () => {
       observeEmailFrame(frame);
     });
@@ -111,7 +111,7 @@ export function setupEmailFrames() {
     }
   });
 
-  document.querySelectorAll("details.message").forEach((details) => {
+  root.querySelectorAll("details.message").forEach((details) => {
     details.addEventListener("toggle", () => {
       if (details.open) {
         details.querySelectorAll(".email-frame").forEach((frame) => {
@@ -122,8 +122,8 @@ export function setupEmailFrames() {
   });
 
   window.addEventListener("resize", () => {
-    document.querySelectorAll(".email-frame").forEach((frame) => {
+    root.querySelectorAll(".email-frame").forEach((frame) => {
       syncEmailFrameHeight(frame);
     });
-  });
+  }, { signal });
 }

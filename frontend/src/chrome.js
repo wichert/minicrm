@@ -17,8 +17,8 @@ export function setupFilterAutoSubmit() {
   });
 }
 
-export function setupAutoSubmit() {
-  document.querySelectorAll("[data-auto-submit]").forEach((el) => {
+export function setupAutoSubmit(root = document) {
+  root.querySelectorAll("[data-auto-submit]").forEach((el) => {
     el.addEventListener("change", () => {
       if (el.form) {
         el.form.submit();
@@ -27,28 +27,61 @@ export function setupAutoSubmit() {
   });
 }
 
+// On the document, because notices come and go without a page load.
 export function setupFlashDismiss() {
-  document.querySelectorAll("[data-flash-dismiss]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const flash = button.closest(".flash");
-      if (flash) {
-        flash.remove();
-      }
-    });
+  document.addEventListener("click", (event) => {
+    if (event.target.closest("[data-flash-dismiss]")) {
+      event.target.closest(".flash")?.remove();
+    }
   });
 }
 
-export function setupMessageToggle() {
-  document.querySelectorAll("[data-toggle-messages]").forEach((button) => {
+/* Shows a notice in the place of the server's own; flash.html has the same markup.
+   link is an optional {href, text}. */
+export function showNotice({ kind = "success", message, link }) {
+  const flash = document.createElement("div");
+  flash.className = `flash flash-${kind}`;
+  flash.setAttribute("role", kind === "error" ? "alert" : "status");
+  const text = document.createElement("span");
+  text.textContent = message;
+  flash.append(text);
+  if (link) {
+    const anchor = document.createElement("a");
+    anchor.href = link.href;
+    anchor.textContent = link.text;
+    text.append(" ", anchor);
+  }
+  const dismiss = document.createElement("button");
+  dismiss.type = "button";
+  dismiss.className = "flash-dismiss";
+  dismiss.dataset.flashDismiss = "";
+  dismiss.setAttribute("aria-label", "Dismiss notice");
+  dismiss.textContent = "×";
+  flash.append(dismiss);
+  document.getElementById("flash-region")?.replaceChildren(flash);
+}
+
+// There may be unsent text on the page, so leaving it is up to the operator. Loading this
+// address again goes through the sign-in and comes back here.
+export function showSessionExpired() {
+  showNotice({
+    kind: "error",
+    message: "Your session has expired.",
+    link: { href: window.location.pathname + window.location.search, text: "Sign in again" },
+  });
+}
+
+export function setupMessageToggle(root = document) {
+  root.querySelectorAll("[data-toggle-messages]").forEach((button) => {
     button.addEventListener("click", () => {
       const expand = button.getAttribute("aria-pressed") !== "true";
-      document.querySelectorAll("details.message").forEach((d) => {
+      root.querySelectorAll("details.message").forEach((d) => {
         d.open = expand;
       });
       button.setAttribute("aria-pressed", expand ? "true" : "false");
       button.textContent = expand ? "Collapse older" : "Expand all";
       if (!expand) {
-        const all = document.querySelectorAll("details.message");
+        const all = root.querySelectorAll("details.message");
         if (all.length) {
           all[all.length - 1].open = true;
         }
@@ -57,11 +90,32 @@ export function setupMessageToggle() {
   });
 }
 
+let settleConfirm = null;
+
+/* Asks a question in the page's dialog and resolves to the answer. Closing the dialog in
+   any way counts as "no", and so does a browser without <dialog>. */
+export function askConfirm({ message, accept = "Confirm", cancel = "Cancel" }) {
+  const dialog = document.getElementById("confirm-dialog");
+  if (!dialog || typeof dialog.showModal !== "function") {
+    return Promise.resolve(false);
+  }
+  settleConfirm?.(false);
+  dialog.querySelector("[data-confirm-message]").textContent = message;
+  dialog.querySelector("[data-confirm-accept]").textContent = accept;
+  dialog.querySelector("[data-confirm-cancel]").textContent = cancel;
+  return new Promise((resolve) => {
+    settleConfirm = resolve;
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+  });
+}
+
 /* Confirm consequential actions in an accessible in-page dialog. When <dialog> is
    unavailable the form keeps its native submit path and submits directly.
 
-   The listener is on the document because list refreshes replace the forms: a
-   listener on the forms themselves would be lost, and the action would then run
+   The listener is on the document because list refreshes and opening a thread replace the
+   forms: a listener on the forms themselves would be lost, and the action would then run
    without asking. It captures so that it runs before any handler on the form.
 
    getBulkForm() is injected because the bulk bar is replaced by list swaps; the
@@ -71,15 +125,14 @@ export function setupConfirmDialog(getBulkForm) {
   if (!dialog || typeof dialog.showModal !== "function") {
     return;
   }
-  const message = dialog.querySelector("[data-confirm-message]");
-  const accept = dialog.querySelector("[data-confirm-accept]");
-  const cancel = dialog.querySelector("[data-confirm-cancel]");
-  let pendingForm = null;
-  let pendingTrigger = null;
+  const settle = (answer) => {
+    settleConfirm?.(answer);
+    settleConfirm = null;
+  };
 
   document.addEventListener(
     "submit",
-    (event) => {
+    async (event) => {
       const form = event.target;
       if (!form.matches("form[data-confirm]") || event.defaultPrevented || form.dataset.confirmed === "true") {
         return;
@@ -94,42 +147,30 @@ export function setupConfirmDialog(getBulkForm) {
       if (trigger && (trigger.disabled || trigger.getAttribute("aria-disabled") === "true")) {
         return;
       }
-      pendingForm = form;
-      pendingTrigger = trigger;
-      message.textContent = (trigger && trigger.getAttribute("data-confirm")) || form.getAttribute("data-confirm");
-      accept.textContent = (trigger && trigger.getAttribute("data-confirm-action")) || form.getAttribute("data-confirm-action") || "Confirm";
-      dialog.showModal();
+      const accepted = await askConfirm({
+        message: (trigger && trigger.getAttribute("data-confirm")) || form.getAttribute("data-confirm"),
+        accept: (trigger && trigger.getAttribute("data-confirm-action")) || form.getAttribute("data-confirm-action") || undefined,
+      });
+      if (!accepted) {
+        trigger?.focus();
+        return;
+      }
+      form.dataset.confirmed = "true";
+      if (typeof form.requestSubmit === "function") {
+        form.requestSubmit(trigger);
+      } else {
+        form.submit();
+      }
+      delete form.dataset.confirmed;
     },
     true
   );
 
-  cancel.addEventListener("click", () => {
+  dialog.querySelector("[data-confirm-cancel]").addEventListener("click", () => dialog.close());
+  dialog.querySelector("[data-confirm-accept]").addEventListener("click", () => {
+    settle(true); // First, because closing the dialog answers "no".
     dialog.close();
   });
-
-  accept.addEventListener("click", () => {
-    const form = pendingForm;
-    const trigger = pendingTrigger;
-    if (!form) {
-      dialog.close();
-      return;
-    }
-    dialog.close();
-    form.dataset.confirmed = "true";
-    if (typeof form.requestSubmit === "function") {
-      form.requestSubmit(trigger);
-    } else {
-      form.submit();
-    }
-    delete form.dataset.confirmed;
-  });
-
-  // Escape closes the dialog natively; return focus to the trigger for both paths.
-  dialog.addEventListener("close", () => {
-    if (pendingTrigger) {
-      pendingTrigger.focus();
-    }
-    pendingForm = null;
-    pendingTrigger = null;
-  });
+  // Escape closes the dialog natively.
+  dialog.addEventListener("close", () => settle(false));
 }

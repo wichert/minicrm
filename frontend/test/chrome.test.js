@@ -65,11 +65,13 @@ describe("setupConfirmDialog", () => {
     expect(dialog.showModal).not.toHaveBeenCalled();
   });
 
-  it("submits the form once accepted", () => {
+  it("submits the form once accepted", async () => {
     const form = document.querySelector("form.row");
     form.requestSubmit = vi.fn(() => expect(submit("form.row").defaultPrevented).toBe(false));
     submit("form.row");
     dialog.querySelector("[data-confirm-accept]").click();
+    await Promise.resolve();
+    await Promise.resolve();
     expect(form.requestSubmit).toHaveBeenCalledTimes(1);
     expect(submit("form.row").defaultPrevented).toBe(true);
   });

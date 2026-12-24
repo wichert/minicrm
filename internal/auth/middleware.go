@@ -323,6 +323,14 @@ func (s *Service) handleUnauthenticated(ctx context.Context, w http.ResponseWrit
 		return
 	}
 
+	// The browser follows a redirect to the identity provider itself, and the page's CSP
+	// blocks that. Tell the page instead: it may hold unsent text, so it must not navigate.
+	if r.Header.Get("HX-Request") == "true" {
+		w.Header().Set("Cache-Control", "private, no-store, max-age=0")
+		http.Error(w, "session expired", http.StatusUnauthorized)
+		return
+	}
+
 	if r.Method == http.MethodGet && shouldSaveReturnTo(r.URL.Path) {
 		if safe := sanitizeReturnTo(r.URL.RequestURI()); safe != "" {
 			s.sessions.Put(ctx, SessionKeyReturnTo, safe)

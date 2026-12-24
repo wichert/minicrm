@@ -64,10 +64,10 @@ func TestInboxFilterSelectsAreProgressive(t *testing.T) {
 		`hx-get="/threads"`,
 		`hx-target="#inbox-results-region"`,
 		`hx-swap="outerHTML"`,
-		`hx-push-url="true"`,
+		`hx-sync="#inbox-results-region:replace"`,
 		`hx-include="closest form"`,
 		`data-filter-select`,
-		`<form method="get" action="/threads" class="filter-inline">`,
+		`<form method="get" action="/threads" class="filter-inline"`,
 		`<noscript><button type="submit"`,
 	} {
 		if !strings.Contains(body, want) {
@@ -75,7 +75,7 @@ func TestInboxFilterSelectsAreProgressive(t *testing.T) {
 		}
 	}
 	// The poll contract lives on the region element itself.
-	for _, want := range []string{`hx-trigger="every 60s, refresh from:body"`, `hx-push-url="false"`} {
+	for _, want := range []string{`hx-trigger="every 60s, refresh from:body"`, `hx-sync="this:drop"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("results region is missing %q", want)
 		}
@@ -114,15 +114,15 @@ func TestPagesDisableHTMXHistoryCache(t *testing.T) {
 	}
 	config, _, _ = strings.Cut(config, `'`)
 	var got struct {
-		HistoryCacheSize     *int  `json:"historyCacheSize"`
-		RefreshOnHistoryMiss bool  `json:"refreshOnHistoryMiss"`
-		AllowEval            *bool `json:"allowEval"`
+		HistoryEnabled   *bool `json:"historyEnabled"`
+		HistoryCacheSize *int  `json:"historyCacheSize"`
+		AllowEval        *bool `json:"allowEval"`
 	}
 	if err := json.Unmarshal([]byte(config), &got); err != nil {
 		t.Fatalf("htmx-config is not valid JSON: %v", err)
 	}
-	if got.HistoryCacheSize == nil || *got.HistoryCacheSize != 0 || !got.RefreshOnHistoryMiss {
-		t.Errorf("htmx must not cache pages and must reload on Back, got %s", config)
+	if got.HistoryCacheSize == nil || *got.HistoryCacheSize != 0 || got.HistoryEnabled == nil || *got.HistoryEnabled {
+		t.Errorf("htmx must not cache pages or handle the browser history, got %s", config)
 	}
 	if got.AllowEval == nil || *got.AllowEval {
 		t.Errorf("htmx eval must be off, got %s", config)

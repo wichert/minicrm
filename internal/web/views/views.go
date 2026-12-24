@@ -75,8 +75,6 @@ type InboxViewData struct {
 	RefreshURL    string
 	// PartialURL is the list URL with the current filters. The results region polls it.
 	PartialURL string
-	// InThread is true when the list is shown next to an open thread.
-	InThread bool
 	// ShowAssigneeUI is true when more than one team member can be assigned, so the
 	// assignee filter is only rendered when it can change the result.
 	ShowAssigneeUI bool
@@ -852,9 +850,6 @@ type InboxTab struct {
 	URL     string
 	Count   int
 	Current bool
-	// Push puts the tab's URL in the address bar. With a thread open the address bar
-	// belongs to that thread.
-	Push bool
 }
 
 func (d InboxViewData) tab(label, status, assignee string, count int) InboxTab {
@@ -866,7 +861,7 @@ func (d InboxViewData) tab(label, status, assignee string, count int) InboxTab {
 		}
 	}
 	return InboxTab{
-		Label: label, URL: query.String(), Count: count, Push: !d.InThread,
+		Label: label, URL: query.String(), Count: count,
 		Current: d.StatusFilter == status && (status != "open" || d.AssigneeFilter == assignee),
 	}
 }
@@ -911,12 +906,12 @@ var workspaceTemplates = []string{"inbox_filter_form.html", "inbox_table.html", 
 
 // Each template set is its files in page order; see mustTemplates.
 var (
-	inboxFullTmpl = mustTemplates("inbox", append(workspaceTemplates, "flash.html", "layout_header.html", "inbox_body.html", "layout_footer.html")...)
+	inboxFullTmpl = mustTemplates("inbox", append(workspaceTemplates, "flash.html", "page_title.html", "layout_header.html", "inbox_body.html", "layout_footer.html")...)
 	inboxPartTmpl = mustTemplates("inbox_partial", workspaceTemplates...)
-	detailTmpl    = mustTemplates("detail", append(workspaceTemplates, "flash.html", "layout_header.html", "thread_detail.html", "layout_footer.html")...)
-	settingsTmpl  = mustTemplates("settings", "flash.html", "layout_header.html", "settings_audit_table.html", "settings_body.html", "layout_footer.html")
-	activityTmpl  = mustTemplates("activity", "flash.html", "layout_header.html", "settings_audit_table.html", "activity_body.html", "layout_footer.html")
-	errorTmpl     = mustTemplates("error", "flash.html", "layout_header.html", "error_body.html", "layout_footer.html")
+	detailTmpl    = mustTemplates("detail", append(workspaceTemplates, "flash.html", "page_title.html", "layout_header.html", "thread_detail.html", "layout_footer.html")...)
+	settingsTmpl  = mustTemplates("settings", "flash.html", "page_title.html", "layout_header.html", "settings_audit_table.html", "settings_body.html", "layout_footer.html")
+	activityTmpl  = mustTemplates("activity", "flash.html", "page_title.html", "layout_header.html", "settings_audit_table.html", "activity_body.html", "layout_footer.html")
+	errorTmpl     = mustTemplates("error", "flash.html", "page_title.html", "layout_header.html", "error_body.html", "layout_footer.html")
 	emailBodyTmpl = mustTemplates("email_body", "email_body.html")
 )
 
@@ -935,6 +930,12 @@ func RenderInboxResults(w io.Writer, data InboxViewData) error {
 // RenderThreadDetail renders the thread detail view including sandboxed email iframes and reopen banner.
 func RenderThreadDetail(w io.Writer, data ThreadDetailViewData) error {
 	return detailTmpl.Execute(w, data)
+}
+
+// RenderThreadPanel renders the answer to a request for an open thread from a page that
+// already shows the list: the page title, the panel and the notice.
+func RenderThreadPanel(w io.Writer, data ThreadDetailViewData) error {
+	return detailTmpl.ExecuteTemplate(w, "thread_panel_fragment", data)
 }
 
 // RenderSettings renders the admin settings and user management view.
@@ -971,6 +972,11 @@ func RenderActivity(w io.Writer, data ActivityViewData) error {
 // RenderError renders the styled error page.
 func RenderError(w io.Writer, data ErrorViewData) error {
 	return errorTmpl.Execute(w, data)
+}
+
+// RenderErrorPanel renders an error in the place of an open thread.
+func RenderErrorPanel(w io.Writer, data ErrorViewData) error {
+	return errorTmpl.ExecuteTemplate(w, "error_panel_fragment", data)
 }
 
 // IsolatedEmailBodyData holds the sanitized HTML or plain text for the isolated iframe endpoint.
