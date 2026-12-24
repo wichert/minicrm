@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { A, answer, B, C, page, region, response, settled } from "./helpers.js";
+import { A, answer, B, C, page, region, replyDock, response, settled } from "./helpers.js";
 
 /* Opening, switching and closing threads: what is on screen and what is in the browser's
    history must always agree. The modules keep state, so every test loads them anew. */
@@ -218,18 +218,6 @@ describe("filters", () => {
 });
 
 describe("Back and Forward while something is still loading", () => {
-  function slowly(body) {
-    const answers = [];
-    window.fetch = vi.fn(
-      (url, { signal } = {}) =>
-        new Promise((resolve, reject) => {
-          signal?.addEventListener("abort", () => reject(Object.assign(new Error(), { name: "AbortError" })));
-          answers.push(() => resolve({ status: 200, ok: true, text: () => Promise.resolve(answer(url.split("/")[2].split("?")[0], body)) }));
-        })
-    );
-    return answers;
-  }
-
   it("does not open a thread after going back to the list", async () => {
     await start("/threads");
     await route.openThread(`/threads/${A}`);
@@ -265,8 +253,64 @@ describe("Back and Forward while something is still loading", () => {
   });
 });
 
+// Requests that are answered when the test says so.
+function slowly(body) {
+  const answers = [];
+  window.fetch = vi.fn(
+    (url, { signal } = {}) =>
+      new Promise((resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(Object.assign(new Error(), { name: "AbortError" })));
+        answers.push(() => resolve({ status: 200, ok: true, text: () => Promise.resolve(answer(url.split("/")[2].split("?")[0], body)) }));
+      })
+  );
+  return answers;
+}
+
+describe("two things at once", () => {
+  it("keeps the thread closed for typing until the last of two reloads is done", async () => {
+    await start("/threads");
+    await route.openThread(`/threads/${A}`);
+    const answers = slowly();
+    const first = route.reloadThread();
+    await settled();
+    const second = route.reloadThread();
+    await settled();
+    answers[0]();
+    expect(await first).toBe(false);
+    expect(document.getElementById("thread-panel").inert).toBe(true);
+    answers[1]();
+    expect(await second).toBe(true);
+    expect(document.getElementById("thread-panel").inert).toBe(false);
+  });
+
+  it("does not take the focus away from someone who is typing", async () => {
+    await start("/threads");
+    await route.openThread(`/threads/${A}`);
+    const answers = slowly();
+    const opening = route.openThread(`/threads/${B}`);
+    await settled();
+    document.querySelector("[name=q]").focus();
+    answers.forEach((deliver) => deliver());
+    expect(await opening).toBe(true);
+    expect([openID(), document.activeElement.name]).toEqual([B, "q"]);
+  });
+
+  it("moves on from the thread that is being opened", async () => {
+    await start("/threads");
+    await route.openThread(`/threads/${A}`);
+    const answers = slowly();
+    const next = document.querySelector("[data-next-thread]");
+    next.click();
+    next.click();
+    await settled();
+    answers.forEach((deliver) => deliver());
+    await settled();
+    expect(openID()).toBe(C);
+  });
+});
+
 describe("actions on the open thread", () => {
-  const complete = `<form method="post" action="/threads/${B}/transition" data-advance><input type="hidden" name="status" value="completed"><button>Mark complete</button></form>`;
+  const complete = `<form method="post" action="/threads/${B}/transition" data-advance><input type="hidden" name="status" value="completed"><button type="submit">Mark complete</button></form>`;
   const assign = `<form method="post" action="/threads/${B}/assign"><select id="assignee" name="assignee_id"><option value="1" selected>Ann</option><option value="2">Bob</option></select></form>`;
   const flash = '<div class="flash">Done</div>';
   const closed = `<title>Threads — MiniCRM</title><section id="thread-panel"></section><div id="flash-region">${flash}</div>`;
@@ -374,6 +418,48 @@ describe("actions on the open thread", () => {
     expect(document.querySelector(".flash").textContent).toBe("Done"); // It is still about the action.
   });
 
+  it("keeps the filters that were chosen while it waited", async () => {
+    let deliver;
+    await open(() => new Promise((resolve) => (deliver = () => resolve({ status: 200, ok: true, text: () => Promise.resolve(answer(B)) }))));
+    submit("/transition");
+    await settled();
+    const opening = route.openThread(`/threads/${A}`);
+    document.getElementById("inbox-results-region").outerHTML = region([A, B], "?status=new");
+    route.listChanged();
+    deliver();
+    expect(await opening).toBe(true);
+    expect(at()).toBe(`/threads/${A}?status=new`);
+    expect(window.htmx.ajax).not.toHaveBeenCalled();
+  });
+
+  it("keeps a reply on screen when its thread is gone", async () => {
+    const body = `<form method="post" action="/threads/${B}/reply" data-draft-url="/x"><textarea name="body_text">Hello</textarea></form>`;
+    await open(() => response('<section id="thread-panel"><div class="error-page"><p>Not found.</p></div></section>', 404));
+    document.querySelector("[data-part=reply]").innerHTML = body;
+    await submit("/reply");
+    expect(document.querySelector("textarea").value).toBe("Hello");
+    expect(document.querySelector(".flash-error").textContent).toContain("Not found.");
+  });
+
+  it("asks whether to leave right after a confirmed action", async () => {
+    const dialog = await start("/threads", { open: A, parts: { head: complete.replace("data-advance", 'data-confirm="Complete it?"') } });
+    document.querySelector("[data-part=reply]").innerHTML = `<form data-draft-url="/threads/${A}/draft"><textarea name="body_text"></textarea>
+      <input type="hidden" name="body_formatting" value=""><input type="hidden" name="draft_revision" value="1"><span data-draft-status></span><button>Send</button></form>`;
+    window.fetch = vi.fn((url, { method } = {}) =>
+      Promise.resolve({ ok: method !== "PUT", status: method === "PUT" ? 409 : 200, json: () => Promise.resolve({ revision: "1", body: "", formatting: "", attachment_ids: [] }) })
+    );
+    const { mountPanel } = await import("../src/panel.js");
+    mountPanel();
+    await settled();
+    document.querySelector("textarea").value = "Hello";
+    await submit("/transition");
+    dialog.querySelector("[data-confirm-accept]").click();
+    await settled();
+    await settled();
+    expect(dialog.open).toBe(true);
+    expect(dialog.querySelector("[data-confirm-message]").textContent).toContain("not saved completely");
+  });
+
   it("stays to show a refusal, also when another thread was asked for", async () => {
     let deliver;
     await open(() => new Promise((resolve) => (deliver = () => resolve({ status: 422, ok: false, text: () => Promise.resolve(answer(B, { head: "Refused" })) }))));
@@ -384,6 +470,65 @@ describe("actions on the open thread", () => {
     expect(await opening).toBe(false);
     expect([openID(), at()]).toEqual([B, `/threads/${B}`]);
     expect(document.getElementById("thread-panel").textContent).toContain("Refused");
+  });
+});
+
+describe("the reply on a phone", () => {
+  const parts = {
+    body: replyDock('<form class="reply-form" method="post" action="/threads/x/reply" data-draft-url="/x"><textarea name="body_text"></textarea><input type="hidden" name="body_formatting" value=""><input type="hidden" name="draft_revision" value="1"><span data-draft-status></span><button type="submit">Send</button></form>'),
+    reply: "data-reply",
+  };
+  const open = () => document.querySelector("[data-reply]").hasAttribute("data-reply-open");
+  const press = async (selector) => {
+    document.querySelector(selector).click();
+    await settled();
+  };
+  const go = async (steps) => {
+    window.history.go(steps);
+    await settled();
+  };
+
+  beforeEach(async () => {
+    vi.stubGlobal("matchMedia", (query) => ({ matches: query.includes("max-width: 768px") }));
+    window.fetch = vi.fn((url, { method } = {}) =>
+      method === "POST" || !url.endsWith("/x")
+        ? response(answer(A, parts))
+        : Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ revision: "1", body: "", formatting: "", attachment_ids: [] }) })
+    );
+    await start("/threads");
+    await route.openThread(`/threads/${A}`);
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("has its own history entry", async () => {
+    const entries = window.history.length;
+    await press("[data-open-reply]");
+    expect([open(), at(), window.history.length]).toEqual([true, `/threads/${A}`, entries + 1]);
+    await go(-1);
+    expect([open(), view()]).toEqual([false, "thread"]);
+    await go(1);
+    expect(open()).toBe(true);
+    await press("[data-close-reply]");
+    expect([open(), window.history.state.reply]).toEqual([false, undefined]);
+    await go(-1);
+    expect(view()).toBe("list");
+  });
+
+  it("leaves that entry when the reply is sent", async () => {
+    await press("[data-open-reply]");
+    document.querySelector("textarea").value = "Hello";
+    document.querySelector(".reply-form").requestSubmit();
+    await settled();
+    expect([open(), view(), window.history.state.reply]).toEqual([false, "thread", undefined]);
+  });
+
+  it("closes only the dialog on top of it with Back", async () => {
+    await press("[data-open-reply]");
+    const dialog = document.getElementById("confirm-dialog");
+    dialog.showModal();
+    await go(-1);
+    expect([dialog.open, open(), window.history.state.reply]).toEqual([false, true, true]);
   });
 });
 

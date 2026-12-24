@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mountPanel, unmountPanel } from "../src/panel.js";
+import { mountPanel, unmountPanel, updatePanel } from "../src/panel.js";
 import { A, page, panel, replyDock } from "./helpers.js";
 
 /* A long queue is handled on one page, so a thread must not leave anything behind. */
@@ -52,6 +52,20 @@ describe("the open thread", () => {
     expect(listening).toBe(first);
     unmountPanel();
     expect(listening).toBe(0);
+  });
+
+  it("keeps who gets the reply when the thread is brought up to date", () => {
+    const parts = { body: replyDock(form), reply: "data-reply" };
+    const fresh = () => new DOMParser().parseFromString(panel(A, parts), "text/html").getElementById("thread-panel");
+    const box = () => document.querySelector("[name=recipient]");
+    page({ open: A, parts });
+    vi.spyOn(window, "fetch").mockReturnValue(new Promise(() => {}));
+    mountPanel();
+    box().checked = false;
+    updatePanel(document.getElementById("thread-panel"), fresh());
+    expect(box().checked).toBe(false);
+    updatePanel(document.getElementById("thread-panel"), fresh(), { keepReplyOpen: false });
+    expect(box().checked).toBe(true); // Sent, so the next reply starts anew.
   });
 
   it("starts the editor before the draft, which compares with what the editor made of it", () => {

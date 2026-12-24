@@ -4,14 +4,24 @@
 {{define "workspace_bar"}}
 <div class="ws-bar">
   <h1 class="sr-only">Threads</h1>
-  <div class="tab-strip" data-tab-strip>
+  <div class="tab-strip">
   {{template "inbox_tabs" .}}
   </div>
   {{template "inbox_filter_form" .}}
+  {{/* On phones the filters move into this sheet, and the line says which ones are on. */}}
+  <div class="filter-line" data-filter-line hidden>
+    <span data-filter-summary></span>
+    <button type="button" class="text-button" data-clear-filters>Clear</button>
+  </div>
+  <dialog class="sheet filter-sheet" data-filter-sheet aria-labelledby="filter-sheet-title">
+    <h2 id="filter-sheet-title">Filter and sort</h2>
+    <div class="sheet-fields" data-filter-slot></div>
+    <button type="button" class="btn btn-primary" data-close-sheet>Show threads</button>
+  </dialog>
 </div>
 {{end}}
 {{define "workspace_list"}}
-<section class="ws-list" aria-label="Thread list" data-list>
+<section class="ws-list" aria-label="Thread list" data-list data-pull-content>
   <div class="ws-scroll" data-list-scroll>
   {{template "inbox_results_region" .}}
   </div>

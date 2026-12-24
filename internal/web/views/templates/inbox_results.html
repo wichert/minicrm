@@ -6,19 +6,19 @@ thread table, and the truncation/pagination footer.
 {{if and .Threads .CanSelect}}
 <form id="bulk-spam-form" method="post" action="/threads/bulk-spam" class="bulk-actions" data-has-selection="false" data-confirm="Mark selected conversations as spam and queue moves to Junk?" data-confirm-action="Mark as spam">
   <input type="hidden" name="return_to" value="{{.RefreshURL}}">
-  <label class="mobile-select-all"><input type="checkbox" data-select-all-mobile> Select all on page</label>
   <span data-selected-count aria-live="polite"></span>
   <div class="bulk-actions-controls">
-    <label class="inline-field">Assign selected to
+    <button type="button" class="btn phone-only" data-bulk-assign-menu aria-haspopup="dialog">Assign&hellip;</button>
+    <label class="inline-field wide-only">Assign selected to
       <select name="assignee_id" aria-label="Assignee for selected conversations" data-bulk-assignee disabled aria-disabled="true">
         <option value="">Choose assignee</option>
         {{range .Users}}<option value="{{.ID}}">{{.DisplayName}}</option>{{end}}
       </select>
     </label>
-    <button type="submit" formaction="/threads/bulk-assign" class="btn btn-secondary btn-small" data-bulk-action="assign" disabled aria-disabled="true">Assign selected</button>
-    <button type="submit" formaction="/threads/bulk-complete" class="btn btn-secondary btn-small" data-bulk-action="complete" data-confirm="Mark selected conversations as completed and queue moves to Archive?" data-confirm-action="Complete selected" data-confirm-submit disabled aria-disabled="true">Complete selected</button>
-    <button type="submit" class="btn btn-danger btn-small" data-bulk-action="spam" data-confirm-submit disabled aria-disabled="true">Mark selected as spam</button>
-    <button type="button" class="btn btn-secondary btn-small" data-bulk-clear>Clear</button>
+    <button type="submit" formaction="/threads/bulk-assign" class="btn btn-secondary btn-small wide-only" data-bulk-action="assign" disabled aria-disabled="true">Assign selected</button>
+    <button type="submit" formaction="/threads/bulk-complete" class="btn btn-secondary btn-small" data-bulk-action="complete" data-confirm="Mark selected conversations as completed and queue moves to Archive?" data-confirm-action="Complete selected" data-confirm-submit disabled aria-disabled="true">Complete<span class="wide-only"> selected</span></button>
+    <button type="submit" class="btn btn-danger btn-small" data-bulk-action="spam" data-confirm-submit disabled aria-disabled="true"><span class="wide-only">Mark selected as spam</span><span class="phone-only">Spam</span></button>
+    <button type="button" class="btn btn-secondary btn-small wide-only" data-bulk-clear>Clear</button>
   </div>
 </form>
 {{end}}

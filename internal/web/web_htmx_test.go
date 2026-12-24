@@ -65,7 +65,7 @@ func TestInboxFilterSelectsAreProgressive(t *testing.T) {
 		`hx-target="#inbox-results-region"`,
 		`hx-swap="outerHTML"`,
 		`hx-sync="#inbox-results-region:replace"`,
-		`hx-include="closest form"`,
+		`form="inbox-filters" hx-include="#inbox-filters"`,
 		`data-filter-select`,
 		`<form method="get" action="/threads" class="filter-inline"`,
 		`<noscript><button type="submit"`,

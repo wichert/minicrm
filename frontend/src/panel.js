@@ -43,6 +43,15 @@ export function unmountPanel() {
   drafts = [];
 }
 
+// Who gets the reply is not part of the draft, so the server does not know what was chosen.
+function keepRecipients(old, fresh) {
+  const boxes = (reply) => Array.from(reply.querySelectorAll("input[type=checkbox][name=recipient]"));
+  const chosen = new Map(boxes(old).map((box) => [box.value, box.checked]));
+  boxes(fresh).forEach((box) => {
+    box.checked = chosen.get(box.value) ?? box.checked;
+  });
+}
+
 /* Brings the open thread up to date with a new answer about the same thread. The messages
    stay as they are when nothing changed in them, so they do not load again and nothing
    jumps. What was unfolded stays unfolded. */
@@ -65,6 +74,9 @@ export function updatePanel(panel, fresh, { keepReplyOpen = true } = {}) {
       frame.style.height = heights.get(frame.src) || "";
     });
     if (name === "reply" && next.matches("[data-reply]")) {
+      if (keepReplyOpen && !next.hasAttribute("data-reply-open")) {
+        keepRecipients(part(panel, name), next);
+      }
       next.toggleAttribute("data-reply-open", replyOpen || next.hasAttribute("data-reply-open"));
     }
     part(panel, name).replaceWith(next);

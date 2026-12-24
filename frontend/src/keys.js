@@ -9,11 +9,12 @@
      /            search                     search, when the list is next to the thread
      Esc          leave the row              close the reply, then the thread
 
-   The row that a shortcut works on is always the one that has the focus. Menus and dialogs handle Escape themselves, before any of this. While focus is inside an
-   email, the page does not see the keys: that is a limit of the sandboxed frame. */
+   The row that a shortcut works on is always the one that has the focus. Menus and dialogs
+   handle Escape themselves, before any of this. While focus is inside an email, the page
+   does not see the keys: that is a limit of the sandboxed frame. */
 
 import { closeReply, openReply, replyIsOpen } from "./reply.js";
-import { rowLink, threadPanel, threadRows, workspace } from "./workspace.js";
+import { isTyping, rowLink, threadPanel, threadRows, workspace } from "./workspace.js";
 
 const focusedRow = () => document.activeElement?.closest("[data-thread-row]");
 
@@ -31,11 +32,8 @@ function transitionForm(root, status) {
   );
 }
 
-const isTyping = (target) =>
-  Boolean(target.closest("textarea, select, [contenteditable=true], input:not([type=checkbox], [type=radio], [type=submit])"));
-
 function searchField() {
-  return document.querySelector(".filter-inline input[type=search]");
+  return document.querySelector("#inbox-filters input[type=search]");
 }
 
 function escapeFrom(target) {
@@ -64,8 +62,9 @@ function escapeFrom(target) {
 
 function inThread(event) {
   const press = (selector) => threadPanel().querySelector(selector)?.click();
-  if (threadPanel().inert && ["r", "c", "s"].includes(event.key)) {
-    return undefined; // The last action is still being saved.
+  const panel = threadPanel();
+  if ((panel.inert || panel.hasAttribute("aria-busy")) && ["r", "c", "s"].includes(event.key)) {
+    return undefined; // The last action is still being saved, or another thread is on its way.
   }
   switch (event.key) {
     case "j":
@@ -120,7 +119,9 @@ export function setupKeyboardNav() {
   }
   document.addEventListener("keydown", (event) => {
     const { key, target } = event;
-    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || !KEYS.includes(key)) {
+    // The editor claims Escape, but does nothing with it.
+    const handled = event.defaultPrevented && !(key === "Escape" && target.closest(".reply-editor"));
+    if (handled || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || !KEYS.includes(key)) {
       return;
     }
     if (document.querySelector("dialog[open], details[data-row-menu][open]")) {

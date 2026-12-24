@@ -40,7 +40,7 @@ body {
 
 .skip-link {
   position: absolute;
-  top: -3rem;
+  top: -5rem;
   left: 1rem;
   z-index: 100;
   padding: 0.5rem 0.9rem;

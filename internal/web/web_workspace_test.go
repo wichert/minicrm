@@ -585,3 +585,53 @@ func TestFilterChangeNextToThreadPersistsQueueWithoutBareLinkOverwrite(t *testin
 		}
 	}
 }
+
+// A thread can still belong to someone who lost access to its account. The page must not show
+// it as assigned to the operator, whose name is the first choice in the list.
+func TestThreadShowsAssigneeWithoutAccess(t *testing.T) {
+	_, store, router, multiUser, _ := buildAccountTestServer(t)
+	former := sqlc.User{ID: uuid.New(), DisplayName: "Former Colleague", IsActive: false, AllowedAccounts: []string{"support"}}
+	store.users[former.ID] = former
+	threadID := uuid.New()
+	thread := sqlc.Thread{
+		ID: threadID, AccountID: "support", SubjectDisplay: "Left behind", Status: sqlc.ThreadStatusInProgress,
+		CustomerEmail: "ann@client.example", LastMessageAt: time.Now().UTC(), AssigneeID: &former.ID,
+	}
+	get := func() string {
+		store.threads[threadID] = thread
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/threads/"+threadID.String(), nil))
+		return rec.Body.String()
+	}
+	wantAll(t, "former assignee", get(), `<option value="" selected disabled>Former Colleague (no access)</option>`)
+	thread.AssigneeID = &multiUser.ID
+	body := get()
+	wantNone(t, "own thread", body, "(no access)")
+	wantAll(t, "own thread", body, `<option value="`+multiUser.ID.String()+`" selected>`)
+}
+
+// Phones use the same page. What only they show must be there, and without JavaScript the
+// ordinary navigation, filters and buttons have to do.
+func TestPagesHavePhoneControls(t *testing.T) {
+	_, store, router, _, _ := buildAccountTestServer(t)
+	threadID := uuid.New()
+	store.threads[threadID] = sqlc.Thread{
+		ID: threadID, AccountID: "support", SubjectDisplay: "On the phone", Status: sqlc.ThreadStatusNew,
+		CustomerEmail: "ann@client.example", LastMessageAt: time.Now().UTC(),
+	}
+	get := func(path string) string {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec.Body.String()
+	}
+	list := get("/threads")
+	wantAll(t, "list", list, `<nav class="navbar"`, "data-open-search", "data-open-filter", "data-open-menu", "data-stop-selecting",
+		"data-filter-sheet", "data-bulk-assign-menu", `<dialog id="menu-sheet"`, `media="(max-width: 768px)"`)
+	if strings.Index(list, "early.js") > strings.Index(list, "app.css") {
+		t.Fatal("early.js must run before the page is painted")
+	}
+	wantAll(t, "thread", get("/threads/"+threadID.String()), "data-open-thread-menu", "data-complete-thread", "data-open-reply", "data-close-reply")
+	settings := get("/settings")
+	wantAll(t, "settings", settings, "data-open-menu")
+	wantNone(t, "settings", settings, "data-open-search", "data-open-filter", "data-stop-selecting")
+}

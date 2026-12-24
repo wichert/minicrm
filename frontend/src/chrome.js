@@ -1,5 +1,5 @@
 /* Page chrome: filter fallbacks, confirmations, flash dismissal, message
-   expansion, and the mobile reply sheet. */
+   and message expansion. */
 
 // Without htmx these selects would be inert: fall back to a plain form submit so
 // the filter still applies. With htmx present the library owns the change
@@ -90,28 +90,47 @@ export function setupMessageToggle(root = document, signal) {
 // The message of an error that the server sent as a page or in the place of a thread.
 export const errorText = (page) => page.querySelector(".error-page p:not(.error-code)")?.textContent || "";
 
-let settleConfirm = null;
+// Closes the dialogs that are open; for a question that counts as "no". Tells whether there
+// were any.
+export function dismissDialogs() {
+  const open = document.querySelectorAll("dialog[open]");
+  open.forEach((dialog) => dialog.close());
+  return open.length > 0;
+}
 
-// Closes the question that is on screen, as if the answer was "no".
-export const dismissConfirm = () => document.querySelector("#confirm-dialog[open]")?.close();
+let asking = null; // The answer to the question on screen, until the dialog says it closed.
 
 /* Asks a question in the page's dialog and resolves to the answer. Closing the dialog in
-   any way counts as "no", and so does a browser without <dialog>. */
-export function askConfirm({ message, accept = "Confirm", cancel = "Cancel" }) {
+   any way counts as "no", and so does a browser without <dialog>. A dialog tells only later
+   that it closed, so the next question waits for that: otherwise it would get the answer to
+   the one before it. */
+export async function askConfirm({ message, accept = "Confirm", cancel = "Cancel" }) {
   const dialog = document.getElementById("confirm-dialog");
   if (!dialog || typeof dialog.showModal !== "function") {
-    return Promise.resolve(false);
+    return false;
   }
-  settleConfirm?.(false);
+  while (asking) {
+    if (dialog.open) {
+      dialog.close();
+    }
+    await asking;
+  }
   dialog.querySelector("[data-confirm-message]").textContent = message;
   dialog.querySelector("[data-confirm-accept]").textContent = accept;
   dialog.querySelector("[data-confirm-cancel]").textContent = cancel;
-  return new Promise((resolve) => {
-    settleConfirm = resolve;
-    if (!dialog.open) {
-      dialog.showModal();
-    }
+  dialog.returnValue = "";
+  asking = new Promise((resolve) => {
+    dialog.addEventListener(
+      "close",
+      () => {
+        asking = null;
+        resolve(dialog.returnValue === "accept");
+      },
+      { once: true }
+    );
   });
+  dialog.showModal();
+  return asking;
 }
 
 /* Confirm consequential actions in an accessible in-page dialog. When <dialog> is
@@ -128,11 +147,6 @@ export function setupConfirmDialog(getBulkForm) {
   if (!dialog || typeof dialog.showModal !== "function") {
     return;
   }
-  const settle = (answer) => {
-    settleConfirm?.(answer);
-    settleConfirm = null;
-  };
-
   document.addEventListener(
     "submit",
     async (event) => {
@@ -158,6 +172,10 @@ export function setupConfirmDialog(getBulkForm) {
         trigger?.focus();
         return;
       }
+      if (!form.isConnected) {
+        showNotice({ kind: "error", message: "The page changed in the meantime, so nothing was done. Please try again." });
+        return;
+      }
       form.dataset.confirmed = "true";
       if (typeof form.requestSubmit === "function") {
         form.requestSubmit(trigger);
@@ -170,10 +188,8 @@ export function setupConfirmDialog(getBulkForm) {
   );
 
   dialog.querySelector("[data-confirm-cancel]").addEventListener("click", () => dialog.close());
-  dialog.querySelector("[data-confirm-accept]").addEventListener("click", () => {
-    settle(true); // First, because closing the dialog answers "no".
-    dialog.close();
+  dialog.querySelector("[data-confirm-accept]").addEventListener("click", (event) => {
+    event.preventDefault(); // The button would also close the question that comes after this one.
+    dialog.close("accept");
   });
-  // Escape closes the dialog natively.
-  dialog.addEventListener("close", () => settle(false));
 }

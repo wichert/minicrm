@@ -877,7 +877,8 @@ func (s *Server) renderThreadDetail(w http.ResponseWriter, r *http.Request, user
 		listedAtts := views.FilterListedAttachments(em.BodyHTMLSanitized, atts)
 		emailViews = append(emailViews, views.EmailItemView{
 			Email:           em,
-			FormattedSent:   views.FormatTimestamp(em.SentAt, displayTZ),
+			SentDate:        views.FormatDateOnly(em.SentAt, displayTZ),
+			SentClock:       strings.TrimPrefix(views.FormatTimestamp(em.SentAt, displayTZ), views.FormatDateOnly(em.SentAt, displayTZ)),
 			FullSent:        views.FormatTimestampFull(em.SentAt, displayTZ),
 			Snippet:         views.ExtractEmailSnippet(em.BodyText, em.BodyHTMLSanitized, 110),
 			Attachments:     listedAtts,
@@ -1023,17 +1024,20 @@ func (s *Server) renderThreadDetail(w http.ResponseWriter, r *http.Request, user
 		render = views.RenderThreadPanel
 	}
 	if err := render(w, views.ThreadDetailViewData{
-		WideLayout:         listData != nil,
-		Title:              thread.SubjectDisplay,
-		AppName:            b.Name,
-		AppShortName:       b.ShortName,
-		Flash:              s.popFlash(r),
-		ActiveNav:          "threads",
-		ThreadsURL:         backURL,
-		CurrentUser:        user,
-		BackURL:            backURL,
-		Thread:             thread,
-		AssigneeName:       assigneeName,
+		WideLayout:   listData != nil,
+		Title:        thread.SubjectDisplay,
+		AppName:      b.Name,
+		AppShortName: b.ShortName,
+		Flash:        s.popFlash(r),
+		ActiveNav:    "threads",
+		ThreadsURL:   backURL,
+		CurrentUser:  user,
+		BackURL:      backURL,
+		Thread:       thread,
+		AssigneeName: assigneeName,
+		AssigneeUnavailable: thread.AssigneeID != nil && !slices.ContainsFunc(users, func(u sqlc.User) bool {
+			return u.ID == *thread.AssigneeID
+		}),
 		WaitLabel:          waitLabel,
 		WaitUrgency:        waitUrgency,
 		ReopensThread:      reopensThread,

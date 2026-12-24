@@ -269,8 +269,8 @@ describe("setupPullToRefresh", () => {
     dispatch(contentTarget(), "touchmove", 200);
     dispatch(contentTarget(), "touchend");
 
-    // The gesture never engaged, so the wrapper is only ever reset to neutral.
-    expect(content.style.transform).toBe("translateY(0)");
+    // The gesture never engaged, so the wrapper is not touched.
+    expect(content.style.transform).toBe("");
     expect(refresh.trigger).not.toHaveBeenCalled();
   });
 });

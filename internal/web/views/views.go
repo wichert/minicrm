@@ -105,7 +105,8 @@ type InboxViewData struct {
 // EmailItemView holds an email, its formatted timestamp, and its attachments.
 type EmailItemView struct {
 	Email           sqlc.Email
-	FormattedSent   string
+	SentDate        string
+	SentClock       string // " 15:04"; older messages on a phone only show the date.
 	FullSent        string
 	Snippet         string
 	Attachments     []sqlc.Attachment
@@ -177,20 +178,23 @@ type ReplyRecipientView struct {
 
 // ThreadDetailViewData holds data for rendering a single conversation thread.
 type ThreadDetailViewData struct {
-	WideLayout    bool
-	Title         string
-	AppName       string
-	AppShortName  string
-	Flash         Flash
-	ActiveNav     string
-	ThreadsURL    string
-	CurrentUser   sqlc.User
-	BackURL       string
-	Thread        sqlc.Thread
-	AssigneeName  string
-	WaitLabel     string
-	WaitUrgency   string
-	ReopensThread *sqlc.Thread
+	WideLayout   bool
+	Title        string
+	AppName      string
+	AppShortName string
+	Flash        Flash
+	ActiveNav    string
+	ThreadsURL   string
+	CurrentUser  sqlc.User
+	BackURL      string
+	Thread       sqlc.Thread
+	AssigneeName string
+	// AssigneeUnavailable is set when the assignee cannot be chosen any more: no longer active,
+	// or without access to the thread's account.
+	AssigneeUnavailable bool
+	WaitLabel           string
+	WaitUrgency         string
+	ReopensThread       *sqlc.Thread
 	// ReopenCompletedAt and ReopenCompletedBy describe when/by whom the referenced thread was completed.
 	ReopenCompletedAt string
 	ReopenCompletedBy string

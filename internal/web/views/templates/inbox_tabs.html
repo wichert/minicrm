@@ -7,8 +7,8 @@ counts and the active tab stay current. Keeping the wrapper separate means page 
 carry no OOB marker. */}}
 {{define "inbox_tab_attrs"}}href="{{.URL}}" hx-get="{{.URL}}" hx-target="#inbox-results-region" hx-swap="outerHTML" hx-sync="#inbox-results-region:replace"{{if .Current}} aria-current="true"{{end}}{{end}}
 {{define "inbox_tabs_links"}}
-    {{range .MainTabs}}<a class="tab" {{template "inbox_tab_attrs" .}}>{{.Label}} <span class="count-pill">{{.Count}}</span></a>
-    {{end}}<details class="row-menu tab-more" data-row-menu{{if .ActiveMoreTab}} data-active-more="true"{{end}}>
+    <div class="tabs-main">{{range .MainTabs}}<a class="tab" {{template "inbox_tab_attrs" .}}>{{.Label}} <span class="count-pill">{{.Count}}</span></a>
+    {{end}}</div><details class="row-menu tab-more" data-row-menu{{if .ActiveMoreTab}} data-active-more="true"{{end}}>
       <summary class="tab tab-more-trigger">{{with .ActiveMoreTab}}{{.Label}} <span class="count-pill">{{.Count}}</span>{{else}}More{{end}}</summary>
       <div class="row-menu-popover tab-more-popover">
         {{range .MoreTabs}}<a class="row-menu-item tab-more-item" {{template "inbox_tab_attrs" .}}><span>{{.Label}}</span> <span class="count-pill">{{.Count}}</span></a>

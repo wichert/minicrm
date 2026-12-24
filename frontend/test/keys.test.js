@@ -133,6 +133,23 @@ describe("with a thread open", () => {
     expect(clicked).toEqual([]);
   });
 
+  it("closes the reply from the editor, which claims Escape for itself", () => {
+    press("r");
+    document.querySelector(".reply-form").insertAdjacentHTML("beforeend", '<div class="reply-editor" contenteditable="true" tabindex="0"></div>');
+    const editor = document.querySelector(".reply-editor");
+    editor.addEventListener("keydown", (event) => event.preventDefault());
+    press("Escape", editor);
+    expect(document.querySelector("[data-reply]").hasAttribute("data-reply-open")).toBe(false);
+  });
+
+  it("does not act on the old thread while another one is loading", () => {
+    document.getElementById("thread-panel").setAttribute("aria-busy", "true");
+    press("c", document.body);
+    press("r", document.body);
+    expect(clicked).toEqual([]);
+    expect(document.querySelector("[data-reply]").hasAttribute("data-reply-open")).toBe(false);
+  });
+
   it("waits while the last action is being saved", () => {
     document.getElementById("thread-panel").inert = true;
     press("c", document.body);

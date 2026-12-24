@@ -14,7 +14,7 @@ export function resetPosition() {
 export function neighbours(id = threadPanel()?.dataset.threadId) {
   const rows = threadRows();
   const index = rows.findIndex((row) => row.dataset.threadRow === id);
-  if (index >= 0) {
+  if (index >= 0 && id === threadPanel()?.dataset.threadId) {
     lastIndex = index;
   }
   const place = index >= 0 ? index : Math.min(lastIndex, rows.length);
@@ -46,9 +46,9 @@ export function updatePosition() {
   nav.querySelector("[data-next-thread]").setAttribute("aria-disabled", String(!at.next));
 }
 
-// Returns the URL of the thread above (-1) or below (1) the open one, if there is one.
-export function neighbourURL(direction) {
-  const { previous, next } = neighbours();
+// Returns the URL of the thread above (-1) or below (1) this one, if there is one.
+export function neighbourURL(direction, id) {
+  const { previous, next } = neighbours(id);
   const row = direction < 0 ? previous : next;
   return row && rowLink(row).href;
 }

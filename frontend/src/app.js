@@ -9,20 +9,17 @@
 
 import { currentBulkForm, setupBulkForm, setupLongPress } from "./selection.js";
 import { setupRowLinks, setupRowMenus } from "./rows.js";
-import { setupTabStrips, setupTabOverflowResize } from "./tabs.js";
 import { setupInboxAutoRefresh, setupPullToRefresh } from "./inbox-refresh.js";
 import { setupKeyboardNav } from "./keys.js";
 import { setupDivider } from "./divider.js";
 import { mountPanel } from "./panel.js";
+import { setupPhone, showFilters } from "./phone.js";
+import { setupSheets } from "./menu.js";
 import { listChanged, reloadThread, setupRoute, threadIsOpen } from "./route.js";
 import { sideBySide } from "./workspace.js";
 import { setupConfirmDialog, setupFilterAutoSubmit, setupFlashDismiss } from "./chrome.js";
 
 document.addEventListener("DOMContentLoaded", () => {
-  // Progressive enhancement flag: bulk-bar and selection-mode styling in app.css
-  // is scoped under html.js so the no-JS experience stays as today.
-  document.documentElement.classList.add("js");
-
   // Earlier versions let htmx store copies of the thread list here. They contain
   // customer data and outlive the session, so remove what is left of them.
   try {
@@ -32,8 +29,6 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   setupFilterAutoSubmit();
-  setupTabStrips();
-  setupTabOverflowResize();
   setupBulkForm();
   setupConfirmDialog(currentBulkForm);
   setupLongPress();
@@ -41,7 +36,10 @@ document.addEventListener("DOMContentLoaded", () => {
   setupRowLinks();
   setupRowMenus();
   mountPanel();
-  const refresh = setupInboxAutoRefresh(listChanged);
+  const refresh = setupInboxAutoRefresh(() => {
+    listChanged();
+    showFilters();
+  });
   setupPullToRefresh({
     ...refresh,
     // Pull down on what is on screen: the thread, or the list.
@@ -50,6 +48,8 @@ document.addEventListener("DOMContentLoaded", () => {
   setupRoute();
   setupKeyboardNav();
   setupDivider();
+  setupSheets();
+  setupPhone();
 
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {

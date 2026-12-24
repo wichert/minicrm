@@ -4,14 +4,16 @@
    /threads/{id}?<filters> for a thread. Opening a thread from the list adds a history entry
    and switching to another one replaces it, so Back always closes the thread. The forms of
    the open thread are sent from here too, and their answer takes the place of the thread.
+   On a phone the open reply has an entry of its own; see reply.js.
    Without JavaScript, or on a page without a list, the same links and forms load a page. */
 
-import { dismissConfirm, errorText, showNotice, showSessionExpired } from "./chrome.js";
+import { dismissDialogs, errorText, showNotice, showSessionExpired } from "./chrome.js";
 import { refreshList, replaceList } from "./inbox-refresh.js";
 import { draftWasSaved, leavePanel, mountPanel, unmountPanel, updatePanel } from "./panel.js";
 import { neighbours, neighbourURL, resetPosition, updatePosition } from "./position.js";
+import { followReply, leaveReplyEntry, restoreReplyEntry } from "./reply.js";
 import { clearSelection, resultsContainer } from "./selection.js";
-import { markCurrentRow, rowLink, sideBySide, threadPanel, threadRow, workspace } from "./workspace.js";
+import { isPhone, isTypingOutside, markCurrentRow, rowLink, sideBySide, threadPanel, threadRow, workspace } from "./workspace.js";
 
 const FILTERS = ["status", "assignee", "account", "q", "sort", "before", "id"];
 
@@ -124,27 +126,33 @@ function rememberFocus(panel) {
   if (!active || !panel.contains(active)) {
     return () => null;
   }
-  const button = ["data-next-thread", "data-previous-thread"].find((name) => active.hasAttribute(name));
+  const button = ["data-next-thread", "data-previous-thread", "data-open-thread-menu"].find((name) => active.hasAttribute(name));
   const { id } = active;
   return (next) => (button ? next.querySelector(`[${button}]`) : (id && document.getElementById(id)) || null);
 }
 
 /* While the server works on the open thread, its answer will replace what is on screen.
-   Text that is typed in the meantime would be lost, so nothing can be typed. */
+   Text that is typed in the meantime would be lost, so nothing can be typed. A second
+   request can take over from the first; then only the second one ends it, with thaw(). */
 function freeze() {
   const panel = threadPanel();
-  frozen = { panel, active: document.activeElement, findFocus: rememberFocus(panel) };
+  frozen = {
+    panel,
+    active: frozen?.active || document.activeElement,
+    findFocus: frozen?.findFocus || rememberFocus(panel),
+  };
   panel.inert = true;
+  return frozen;
 }
 
-function thaw() {
-  if (!frozen) {
+function thaw(mine) {
+  if (!frozen || frozen !== mine) {
     return;
   }
   const { panel, active } = frozen;
   frozen = null;
   panel.inert = false;
-  if (panel.contains(active)) {
+  if (panel.contains(active) && !isTypingOutside(panel)) {
     active.focus({ preventScroll: true });
   }
 }
@@ -166,6 +174,7 @@ export function showPanel({ panel, title, flash }, { sent = false } = {}) {
     updatePanel(old, panel, { keepReplyOpen: !sent });
     markCurrentRow();
   } else {
+    dismissDialogs(); // A question about the thread that makes way.
     keepInPlace(threadRow(panel.dataset.threadId), () => {
       old.replaceWith(document.adoptNode(panel));
       setView("thread");
@@ -185,12 +194,17 @@ export function showPanel({ panel, title, flash }, { sent = false } = {}) {
   mountPanel(shown);
   updatePosition();
   if (sent) {
-    Array.from(shown.querySelectorAll("details.message")).pop()?.scrollIntoView({ block: "nearest" });
+    const showMessage = () =>
+      Array.from(shown.querySelectorAll("details.message")).pop()?.scrollIntoView({ block: "nearest" });
+    showMessage();
+    leaveReplyEntry(showMessage);
   }
-  if (same && shown.contains(document.activeElement)) {
+  if ((same && shown.contains(document.activeElement)) || isTypingOutside(shown)) {
     return; // The part with the focus did not change.
   }
-  const heading = findFocus(shown) || shown.querySelector("[data-thread-heading], h1");
+  // Next to the list only the messages scroll, and the keys for that work where the focus is.
+  const messages = sideBySide() && shown.querySelector("[data-thread-scroll]");
+  const heading = findFocus(shown) || messages || shown.querySelector("[data-thread-heading], h1");
   if (heading?.tagName === "H1") {
     heading.tabIndex = -1;
   }
@@ -223,6 +237,9 @@ function showList() {
   }
   listScroll = 0;
   row?.setAttribute("data-last-open", "");
+  if (isTypingOutside(threadPanel())) {
+    return;
+  }
   (row ? rowLink(row) : document.getElementById("main-content"))?.focus({ preventScroll: true });
 }
 
@@ -230,7 +247,10 @@ function showList() {
 // submitted yet stays, unless the operator went back to another list.
 function setFilterFields(query, { search = true } = {}) {
   const values = new URLSearchParams(query);
-  document.querySelectorAll(".filter-inline [name]").forEach((field) => {
+  Array.from(document.getElementById("inbox-filters")?.elements || []).forEach((field) => {
+    if (!field.name) {
+      return;
+    }
     const value = values.get(field.name) || "";
     if (field.tagName === "SELECT") {
       field.value = value;
@@ -274,10 +294,25 @@ function cancel() {
   }
 }
 
+/* On a phone a thread slides in over the list, and out again. phone.css has the movement.
+   Without this feature of the browser, the page just changes. */
+async function animate(motion, change) {
+  if (!motion || !isPhone() || !document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    change();
+    return;
+  }
+  const page = document.documentElement;
+  page.dataset.motion = motion;
+  const transition = document.startViewTransition(change);
+  transition.ready.catch(() => {}); // Skipped, for example because the tab is hidden.
+  transition.finished.finally(() => delete page.dataset.motion).catch(() => {});
+  await transition.updateCallbackDone;
+}
+
 /* Shows the thread or the list that `next` stands for. commit() updates the browser's
    history, once it is certain that the page changes. Without it, the browser already did.
    Resolves to false when the page did not change. */
-async function go(next, commit = () => {}) {
+async function go(next, commit = () => {}, { still = false } = {}) {
   cancel();
   const mine = turn;
   let page = null;
@@ -289,15 +324,13 @@ async function go(next, commit = () => {}) {
     return false;
   };
   target = next;
+  const { query } = current;
   await submission;
   if (mine !== turn) {
     return false;
   }
-  const { query } = current;
   const reload = next.id !== null && next.id === current.id;
-  if (reload) {
-    freeze();
-  }
+  const mineFrozen = reload ? freeze() : null;
   try {
     if (reload && !(await leavePanel())) {
       return stay();
@@ -331,13 +364,25 @@ async function go(next, commit = () => {}) {
     }
     const saved = draftWasSaved();
     const queryChanged = next.query !== current.query;
-    commit();
-    target = null;
-    current = next;
-    if (page) {
-      showPanel(page);
-    } else {
-      showList();
+    const opening = !current.id && next.id;
+    const closing = current.id && !next.id;
+    let changed = false;
+    await animate(!still && ((opening && "open") || (closing && "close")), () => {
+      if (mine !== turn) {
+        return;
+      }
+      changed = true;
+      commit();
+      target = null;
+      current = next;
+      if (page) {
+        showPanel(page);
+      } else {
+        showList();
+      }
+    });
+    if (!changed) {
+      return false;
     }
     restoreAddress();
     if (queryChanged) {
@@ -347,9 +392,7 @@ async function go(next, commit = () => {}) {
     }
     return true;
   } finally {
-    if (reload) {
-      thaw();
-    }
+    thaw(mineFrozen);
   }
 }
 
@@ -367,8 +410,9 @@ export function openThread(href) {
 }
 
 export function closeThread() {
-  if (window.history.state?.openedFromList) {
-    window.history.back(); // onPopState does the rest.
+  const { openedFromList, reply } = window.history.state || {};
+  if (openedFromList) {
+    window.history.go(reply ? -2 : -1); // onPopState does the rest.
     return;
   }
   const next = { id: null, query: current.query };
@@ -384,10 +428,11 @@ export const threadIsOpen = () => current.id !== null;
 async function send(form) {
   cancel();
   const reply = form.matches("[data-draft-url]");
+  let mineFrozen = null;
   const stay = (message) => {
     cancel(); // A problem has to be read, also by someone who was already leaving.
     setBusy(false);
-    thaw();
+    thaw(mineFrozen);
     restoreAddress();
     if (message) {
       showNotice({ kind: "error", message });
@@ -399,7 +444,7 @@ async function send(form) {
     }
   };
   const body = new FormData(form);
-  freeze();
+  mineFrozen = freeze();
   if (!reply && !(await leavePanel())) {
     return stay();
   }
@@ -429,7 +474,8 @@ async function send(form) {
     return;
   }
   const id = page.panel.dataset.threadId;
-  if (page.error && !id && status !== 404) {
+  // When the thread is gone it can make way, but not together with a reply that was not sent.
+  if (page.error && !id && (reply || status !== 404)) {
     return stay(page.error);
   }
   if (status < 400) {
@@ -440,7 +486,7 @@ async function send(form) {
   if (!id && status < 400) {
     showFlash(page.flash);
     unmountPanel(); // The thread was handled, so there is no draft left to save.
-    thaw();
+    thaw(mineFrozen);
     if (!target) {
       closeThread();
     }
@@ -464,11 +510,18 @@ export function submitForm(form) {
   return submission;
 }
 
-function onPopState() {
-  dismissConfirm(); // Whatever it asked was about the page that is going away.
+function onPopState(event) {
+  // Whatever a dialog asked was about the page that is going away. On a phone it covers the
+  // page, so there Back only closes the dialog.
+  if (dismissDialogs() && isPhone()) {
+    restoreAddress();
+    restoreReplyEntry();
+    return;
+  }
   const next = parseRoute(window.location);
   if (samePlace(next, current)) {
     cancel(); // Back again before anything happened, or only the #fragment changed.
+    followReply();
     return;
   }
   if (current.id && !next.id) {
@@ -482,7 +535,8 @@ function onPopState() {
     loadList(next.query);
     return;
   }
-  go(next);
+  // Safari already moved the page along with the finger.
+  go(next, undefined, { still: event.hasUAVisualTransition });
 }
 
 // The filters that the list on screen was made with.
@@ -520,6 +574,7 @@ export function setupRoute() {
     window.history.replaceState(window.history.state, "", routeURL(current));
   }
   updatePosition();
+  followReply();
   document.addEventListener("click", (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
       return;
@@ -534,7 +589,7 @@ export function setupRoute() {
     } else if (link.matches("[data-close-thread]")) {
       closeThread();
     } else {
-      const url = neighbourURL(link.matches("[data-next-thread]") ? 1 : -1);
+      const url = neighbourURL(link.matches("[data-next-thread]") ? 1 : -1, target?.id || current.id);
       if (url) {
         openThread(url);
       }

@@ -1281,7 +1281,7 @@ func TestThreadDetailSemanticsAndNoInlineStyles(t *testing.T) {
 		`Back to threads`,
 		`<details class="message message-inbound" data-email="` + emailID.String() + `" open>`,
 		`sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"`,
-		`From <strong>Customer Support</strong> &lt;support@example.com&gt;`,
+		`From <strong>Customer Support</strong> <span class="wide-only">&lt;support@example.com&gt;</span>`,
 		`data-open-reply`,
 		`data-close-reply`,
 		`>Customer<`,
@@ -1577,7 +1577,7 @@ func TestInboxStatusTabsKeepOverflowAndKeyboardAffordances(t *testing.T) {
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/threads?status=spam", nil))
 	body := rec.Body.String()
-	for _, want := range []string{`data-tab-strip`, `aria-label="Thread status"`, `aria-current="true"><span>Spam</span>`} {
+	for _, want := range []string{`class="tabs-main"`, `aria-label="Thread status"`, `aria-current="true"><span>Spam</span>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("inbox is missing %q", want)
 		}
@@ -2168,7 +2168,7 @@ func TestQueueCompleteRowAndBulkComplete(t *testing.T) {
 		`aria-label="Complete Bulk new item"`,
 		`aria-label="Complete Bulk progress item"`,
 		`formaction="/threads/bulk-complete"`,
-		`>Complete selected<`,
+		`>Complete<span class="wide-only"> selected</span><`,
 	} {
 		if !strings.Contains(listBody, want) {
 			t.Fatalf("queue missing %q: %s", want, listBody)

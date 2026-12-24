@@ -35,26 +35,43 @@ export const answer = (id, parts, flash = "") =>
 
 // The parts of the reply around the form; pass "data-reply" as `reply` to panel().
 export const replyDock = (form) => `
-  <button type="button" data-open-reply aria-expanded="false"><span data-reply-label data-empty-label="Reply to Ann">Reply to Ann</span></button>
+  <button type="button" data-open-reply aria-expanded="false"><span data-reply-label data-reply-to="Ann">Reply<span> to Ann</span></span></button>
   <div class="reply-card"><button type="button" data-close-reply>Minimize</button>${form}</div>`;
+
+// jsdom has no dialogs. As in a browser, the close event comes later than the close.
+export function fakeDialog(dialog) {
+  dialog.returnValue = "";
+  dialog.showModal = vi.fn(() => {
+    if (dialog.open) {
+      throw new Error("already open");
+    }
+    dialog.setAttribute("open", "");
+  });
+  dialog.close = vi.fn((value) => {
+    if (!dialog.open) {
+      return;
+    }
+    dialog.removeAttribute("open");
+    if (value !== undefined) {
+      dialog.returnValue = value;
+    }
+    setTimeout(() => dialog.dispatchEvent(new Event("close")));
+  });
+  return dialog;
+}
 
 export function page({ ids = [A, B, C], query = "", open = null, parts, more = false } = {}) {
   document.body.innerHTML = `
     <main id="main-content" tabindex="-1"><div id="flash-region"></div>
       <div data-workspace data-view="${open ? "thread" : "list"}" data-list-title="Threads — MiniCRM">
-        <form class="filter-inline"><input type="hidden" name="status" value=""><input type="search" name="q"></form>
+        <form class="filter-inline" id="inbox-filters"><input type="hidden" name="status" value=""><input type="search" name="q"></form>
         <section data-list><div data-list-scroll>${region(ids, query, more)}</div></section>
         ${open ? panel(open, parts) : '<section class="ws-thread" id="thread-panel"></section>'}
       </div>
     </main>
     <dialog id="confirm-dialog"><p data-confirm-message></p>
       <button data-confirm-cancel></button><button data-confirm-accept></button></dialog>`;
-  const dialog = document.getElementById("confirm-dialog");
-  dialog.showModal = vi.fn(() => dialog.setAttribute("open", ""));
-  dialog.close = vi.fn(() => {
-    dialog.removeAttribute("open");
-    dialog.dispatchEvent(new Event("close"));
-  });
+  const dialog = fakeDialog(document.getElementById("confirm-dialog"));
   Element.prototype.scrollIntoView = vi.fn();
   window.scrollTo = vi.fn();
   return dialog;

@@ -3,6 +3,8 @@
    Next to the list the reply is a bar below the messages, and on a phone it fills the
    screen. In between, the form is always there and there is nothing to open or close. */
 
+import { isPhone } from "./workspace.js";
+
 const dock = (root) => root.querySelector("[data-reply]");
 
 // The button that closes the reply only shows where the reply can be closed.
@@ -20,12 +22,20 @@ function setOpen(reply, open) {
   document.body.toggleAttribute("data-reply-open", open);
 }
 
-// The button says what it opens: a new reply, or the draft that is there already.
+// The button says what it opens: a new reply, or the draft that is there already. A phone
+// has no room for the second half.
 function describe(reply) {
   const label = reply.querySelector("[data-reply-label]");
   const text = reply.querySelector("textarea[name=body_text]").value.trim().replace(/\s+/g, " ").slice(0, 110);
   const files = reply.querySelector("input[name=draft_attachment]:checked");
-  label.textContent = text ? `Continue draft: ${text}` : files ? "Continue draft" : label.dataset.emptyLabel;
+  const rest = document.createElement("span");
+  rest.className = "wide-only";
+  if (text) {
+    rest.textContent = `: ${text}`;
+  } else if (!files) {
+    rest.textContent = ` to ${label.dataset.replyTo}`;
+  }
+  label.replaceChildren(text || files ? "Continue draft" : "Reply", rest);
 }
 
 function focusEditor(reply) {
@@ -42,25 +52,99 @@ function focusEditor(reply) {
   }
 }
 
+/* On a phone the open reply has its own entry in the browser's history, so that Back closes
+   the reply instead of the thread. Only when route.js is there to handle Back. */
+let usesHistory = false;
+let hasEntry = false;
+
+const atEntry = () => Boolean(window.history.state?.reply);
+
+function addEntry() {
+  if (usesHistory && isPhone()) {
+    hasEntry = true;
+    if (!atEntry()) {
+      window.history.pushState({ ...window.history.state, reply: true }, "");
+    }
+  }
+}
+
 export function openReply({ focus = true } = {}) {
   const reply = dock(document);
   if (!reply) {
     return;
   }
   setOpen(reply, true);
+  addEntry();
   if (focus) {
     focusEditor(reply);
   }
 }
 
-export function closeReply() {
+function hideReply() {
   const reply = dock(document);
+  hasEntry = false;
   if (!reply) {
     return;
   }
   setOpen(reply, false);
   describe(reply);
   reply.querySelector("[data-open-reply]").focus({ preventScroll: true });
+}
+
+export function closeReply() {
+  if (hasEntry && atEntry()) {
+    window.history.back(); // followReply() does the rest.
+  } else {
+    hideReply();
+  }
+}
+
+// After Back or Forward: shows the reply if that is what this entry of the history is for.
+export function followReply() {
+  usesHistory = true;
+  const open = dock(document)?.hasAttribute("data-reply-open");
+  if (atEntry()) {
+    if (!open && isPhone()) {
+      openReply();
+    }
+  } else if (open && hasEntry) {
+    hideReply();
+  }
+}
+
+// When Back closed something that was on top of the reply, the reply gets its entry back.
+export function restoreReplyEntry() {
+  if (hasEntry && dock(document)?.hasAttribute("data-reply-open")) {
+    addEntry();
+  }
+}
+
+// Goes back to the entry of the thread after the reply was sent, and then runs done().
+export function leaveReplyEntry(done) {
+  if (!hasEntry || !atEntry() || dock(document)?.hasAttribute("data-reply-open")) {
+    return;
+  }
+  hasEntry = false;
+  // The browser restores the scroll position that belongs to that entry.
+  window.addEventListener("popstate", () => window.requestAnimationFrame(done), { once: true });
+  window.history.back();
+}
+
+// The keyboard of a phone covers the page without making it smaller.
+function fitAboveKeyboard(reply, signal) {
+  const view = window.visualViewport;
+  if (!view) {
+    return;
+  }
+  const fit = () => {
+    if (view.scale === 1) {
+      reply.style.setProperty("--reply-top", `${Math.round(view.offsetTop)}px`);
+      reply.style.setProperty("--reply-height", `${Math.round(view.height)}px`);
+    }
+  };
+  view.addEventListener("resize", fit, { signal });
+  view.addEventListener("scroll", fit, { signal });
+  fit();
 }
 
 export function setupReply(root = document, signal) {
@@ -73,6 +157,8 @@ export function setupReply(root = document, signal) {
   // The server opens the reply when it could not be sent.
   setOpen(reply, reply.hasAttribute("data-reply-open"));
   signal?.addEventListener("abort", () => document.body.removeAttribute("data-reply-open"));
+
+  fitAboveKeyboard(reply, signal);
 
   // Cmd/Ctrl+Enter sends from both the plain-text textarea and the rich-text
   // ProseMirror editor. Bound at form level because editor.js hides the textarea,

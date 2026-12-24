@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setupConfirmDialog } from "../src/chrome.js";
+import { askConfirm, dismissDialogs, setupConfirmDialog } from "../src/chrome.js";
+import { fakeDialog, settled } from "./helpers.js";
 
 /* A list refresh replaces the forms on the page. Destructive actions must keep
    asking for confirmation afterwards. */
@@ -33,27 +34,30 @@ beforeEach(() => {
     add(...args);
   });
   document.body.innerHTML = `<div id="list">${region}</div>
+    <div id="flash-region"></div>
     <dialog id="confirm-dialog"><p data-confirm-message></p><button data-confirm-cancel></button><button data-confirm-accept></button></dialog>`;
-  dialog = document.getElementById("confirm-dialog");
-  dialog.showModal = vi.fn();
-  dialog.close = vi.fn();
+  dialog = fakeDialog(document.getElementById("confirm-dialog"));
   bubbled = vi.fn();
   document.getElementById("list").addEventListener("submit", bubbled);
   setupConfirmDialog(() => document.getElementById("bulk"));
 });
 
-afterEach(() => {
+afterEach(async () => {
+  dismissDialogs();
+  await settled();
   vi.restoreAllMocks();
   listeners.forEach((args) => document.removeEventListener(...args));
   document.body.innerHTML = "";
 });
 
 describe("setupConfirmDialog", () => {
-  it("asks before and after the list was replaced", () => {
+  it("asks before and after the list was replaced", async () => {
     expect(submit("form.row").defaultPrevented).toBe(true);
     document.getElementById("list").innerHTML = region;
     expect(submit("form.row").defaultPrevented).toBe(true);
+    await settled();
     expect(submit("#bulk", "[data-bulk-action=spam]").defaultPrevented).toBe(true);
+    await settled();
     expect(dialog.showModal).toHaveBeenCalledTimes(3);
     expect(dialog.querySelector("[data-confirm-message]").textContent).toBe("Spam 2?");
     expect(bubbled).not.toHaveBeenCalled();
@@ -70,9 +74,41 @@ describe("setupConfirmDialog", () => {
     form.requestSubmit = vi.fn(() => expect(submit("form.row").defaultPrevented).toBe(false));
     submit("form.row");
     dialog.querySelector("[data-confirm-accept]").click();
-    await Promise.resolve();
-    await Promise.resolve();
+    await settled();
     expect(form.requestSubmit).toHaveBeenCalledTimes(1);
     expect(submit("form.row").defaultPrevented).toBe(true);
+  });
+
+  it("says so when the form is gone by the time of the answer", async () => {
+    const form = document.querySelector("form.row");
+    form.requestSubmit = vi.fn();
+    submit("form.row");
+    document.getElementById("list").innerHTML = region;
+    dialog.querySelector("[data-confirm-accept]").click();
+    await settled();
+    expect(form.requestSubmit).not.toHaveBeenCalled();
+    expect(document.getElementById("flash-region").textContent).toContain("nothing was done");
+  });
+
+  it("does not let the first answer count for the next question", async () => {
+    const first = askConfirm({ message: "First?" });
+    dialog.querySelector("[data-confirm-accept]").click();
+    expect(await first).toBe(true);
+    const second = askConfirm({ message: "Second?" });
+    await settled();
+    expect(dialog.open).toBe(true);
+    dialog.querySelector("[data-confirm-accept]").click();
+    expect(await second).toBe(true);
+  });
+
+  it("can ask again right after a question was dismissed", async () => {
+    const first = askConfirm({ message: "First?" });
+    expect(dismissDialogs()).toBe(true);
+    const second = askConfirm({ message: "Second?" });
+    expect(await first).toBe(false);
+    await settled();
+    expect([dialog.open, dialog.querySelector("[data-confirm-message]").textContent]).toEqual([true, "Second?"]);
+    dialog.querySelector("[data-confirm-accept]").click();
+    expect(await second).toBe(true);
   });
 });

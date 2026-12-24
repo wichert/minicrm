@@ -14,10 +14,10 @@
    unsafe-eval, so such a filter would be blocked. Gating in htmx:beforeRequest
    is eval-free and identical in effect. */
 
-import { resultsContainer, rerenderSelection, setupBulkForm } from "./selection.js";
+import { currentBulkForm, resultsContainer, rerenderSelection, setupBulkForm } from "./selection.js";
 import { setupRowLinks, setupRowMenus } from "./rows.js";
-import { setupTabStrips } from "./tabs.js";
-import { markCurrentRow, rowLink, sideBySide, threadPanel, threadRow, threadRows, workspace } from "./workspace.js";
+import { replyIsOpen } from "./reply.js";
+import { isPhone, markCurrentRow, rowLink, sideBySide, threadPanel, threadRow, threadRows, workspace } from "./workspace.js";
 import { errorText, showNotice, showSessionExpired } from "./chrome.js";
 
 export function hasPendingInlineEdit(doc = document) {
@@ -41,8 +41,7 @@ export function hasPendingInlineEdit(doc = document) {
 }
 
 /* A swap must never destroy work in progress. Pause while the tab is hidden,
-   text is selected, a row menu or confirm dialog is open, any thread checkbox is
-   checked, a control in the results region has the focus, or an inline edit is dirty. The
+   text is selected, a row menu or a dialog is open, threads are being selected, a control in the results region has the focus, or an inline edit is dirty. The
    link of a row is not work in progress: it gets the focus back after the swap. */
 export function isPaused(doc = document, win = window) {
   if (doc.visibilityState === "hidden") {
@@ -58,7 +57,7 @@ export function isPaused(doc = document, win = window) {
   if (doc.querySelector("dialog[open]")) {
     return true;
   }
-  if (doc.querySelector("[data-select-thread]:checked")) {
+  if (doc.querySelector("[data-select-thread]:checked") || (isPhone() && doc.querySelector("[data-selection-mode]"))) {
     return true;
   }
   const results = resultsContainer();
@@ -169,9 +168,6 @@ export function setupInboxAutoRefresh(onChange = () => {}) {
     if (!region) {
       return;
     }
-    if (selectionMode) {
-      region.setAttribute("data-selection-mode", selectionMode);
-    }
     const selected = pendingSelection;
     pendingSelection = null;
     if (selected && selected.length) {
@@ -185,7 +181,10 @@ export function setupInboxAutoRefresh(onChange = () => {}) {
     setupRowLinks(region);
     setupRowMenus(region);
     setupBulkForm(region);
-    setupTabStrips();
+    // Another list can have none of the threads that were selected; then selecting is over.
+    if (selectionMode && currentBulkForm() && (!newList || region.querySelector("[data-select-thread]:checked"))) {
+      region.setAttribute("data-selection-mode", selectionMode);
+    }
     markCurrentRow();
     threadRow(lastOpen)?.setAttribute("data-last-open", "");
     if (newList) {
@@ -232,7 +231,7 @@ export function setupInboxAutoRefresh(onChange = () => {}) {
       }
       // Only a refresh in the background waits. Whoever changes a filter, a tab or the
       // page wants the list to change.
-      if (elt === region ? reason === "poll" && isPaused() : document.querySelector("dialog[open]")) {
+      if (elt === region ? reason === "poll" && isPaused() : document.querySelector("dialog[open]:not([data-filter-sheet])")) {
         event.preventDefault();
         return;
       }
@@ -339,7 +338,7 @@ export function setupInboxAutoRefresh(onChange = () => {}) {
 
 // The search field keeps what was typed, so tell what was searched for from what is new.
 function setupSearch() {
-  const form = document.querySelector(".filter-inline");
+  const form = document.getElementById("inbox-filters");
   const field = form?.querySelector("input[type=search]");
   if (!field || !window.htmx) {
     return;
@@ -363,8 +362,9 @@ function setupSearch() {
    engages at the very top of the document, ignores gestures that start in a
    paused context, and never fires while a refresh is already in flight.
 
-   Only the content below the navbar (main[data-pull-content]) moves. The navbar
-   itself is never transformed, so it stays put while the gap below it opens up.
+   Only what is marked with data-pull-content moves: the list, or the open thread below
+   its bar. The bars at the top are never transformed, so they stay put while the gap
+   below them opens up.
    The indicator lives inside <header> and is placed in CSS paint space
    (position: absolute; top: 100%), so it never needs measuring here: during
    iOS rubber-band overscroll the document paints shifted while all layout
@@ -383,7 +383,7 @@ export function setupPullToRefresh(refresh) {
   // results-status line is hidden below 768px, so the gesture would otherwise be
   // invisible on a phone. Move only the content below the navbar.
   const indicator = document.querySelector("[data-pull-indicator]");
-  const content = document.querySelector("[data-pull-content]");
+  let content = []; // What moves; opening a thread replaces it.
   let startY = null;
   let pulled = 0;
   const threshold = 70;
@@ -407,26 +407,28 @@ export function setupPullToRefresh(refresh) {
   }
 
   function resetContent(animate = true) {
-    if (!content) {
-      return;
-    }
     clearTimeout(resetTimer);
-    content.style.transition = animate ? "transform 180ms ease-out" : "none";
-    content.style.transform = "translateY(0)";
+    const clean = () => {
+      content.forEach(({ style }) => {
+        style.removeProperty("transition");
+        style.removeProperty("transform");
+      });
+    };
     if (!animate) {
-      content.style.removeProperty("transition");
-      content.style.removeProperty("transform");
+      clean();
       return;
     }
-    resetTimer = setTimeout(() => {
-      content.style.removeProperty("transition");
-      content.style.removeProperty("transform");
-      resetTimer = null;
-    }, 200);
+    content.forEach(({ style }) => {
+      style.transition = "transform 180ms ease-out";
+      style.transform = "translateY(0)";
+    });
+    resetTimer = setTimeout(clean, 200);
   }
 
   function pausedContext() {
-    return Boolean(document.querySelector("dialog[open], details[data-row-menu][open]"));
+    return Boolean(
+      document.querySelector("dialog[open], details[data-row-menu][open], [data-selection-mode]") || (isPhone() && replyIsOpen())
+    );
   }
 
   if (window.htmx) {
@@ -445,6 +447,8 @@ export function setupPullToRefresh(refresh) {
         startY = null;
         return;
       }
+      resetContent(false);
+      content = Array.from(document.querySelectorAll("[data-pull-content]"));
       startY = event.touches[0].clientY;
       pulled = 0;
     },
@@ -459,11 +463,11 @@ export function setupPullToRefresh(refresh) {
       }
       pulled = event.touches[0].clientY - startY;
       if (pulled > 0 && window.scrollY === 0 && !pausedContext()) {
-        if (content) {
-          clearTimeout(resetTimer);
-          content.style.transition = "none";
-          content.style.transform = pullTransform(pulled);
-        }
+        clearTimeout(resetTimer);
+        content.forEach(({ style }) => {
+          style.transition = "none";
+          style.transform = pullTransform(pulled);
+        });
         showPull(pulled >= threshold ? "Release to refresh" : "Pull to refresh");
       }
     },

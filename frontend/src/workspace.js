@@ -10,6 +10,9 @@ export const rowLink = (row) => row.querySelector("a.thread-link");
    threads.css uses the same number. Below it the page itself scrolls. */
 export const sideBySide = () => Boolean(window.matchMedia?.("(min-width: 1280px)").matches);
 
+// Phones have a layout of their own; see phone.css, which uses the same number.
+export const isPhone = () => Boolean(window.matchMedia?.("(max-width: 768px)").matches);
+
 // The list is loaded without knowing which thread is open, so the row is marked here.
 export function markCurrentRow(id = threadPanel()?.dataset.threadId) {
   threadRows().forEach((row) => {
@@ -20,3 +23,9 @@ export function markCurrentRow(id = threadPanel()?.dataset.threadId) {
     }
   });
 }
+
+export const isTyping = (target) =>
+  Boolean(target?.closest("textarea, select, [contenteditable=true], input:not([type=checkbox], [type=radio], [type=submit])"));
+
+// Someone who is typing somewhere else, such as in the search field, keeps the focus there.
+export const isTypingOutside = (panel) => !panel.contains(document.activeElement) && isTyping(document.activeElement);

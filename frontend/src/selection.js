@@ -3,6 +3,8 @@
    data-selection-mode on the results region), so it survives a fragment swap as
    long as the swap glue re-applies it — see inbox-refresh.js. */
 
+import { isPhone } from "./workspace.js";
+
 // The bulk form is replaced by every list swap, so the current node is tracked
 // in module state instead of a closure captured at load time.
 let bulkForm = null;
@@ -17,10 +19,22 @@ export function resultsContainer() {
 }
 
 export function enterSelectionMode() {
-  const container = resultsContainer();
-  if (container) {
-    container.setAttribute("data-selection-mode", "true");
-  }
+  resultsContainer()?.setAttribute("data-selection-mode", "true");
+}
+
+// For the bar that a phone shows while threads are being selected.
+export function stopSelecting() {
+  clearSelection();
+  document.querySelector("[data-open-menu]")?.focus();
+}
+
+export function toggleAllRows() {
+  const checks = Array.from(document.querySelectorAll("[data-select-thread]"));
+  const checked = checks.some((check) => !check.checked);
+  checks.forEach((check) => {
+    check.checked = checked;
+  });
+  rerenderSelection();
 }
 
 export function clearSelection() {
@@ -57,10 +71,10 @@ export function setupBulkForm(root) {
   // listeners on the rows that survived (the bulk form itself is replaced too).
   const scope = root || document;
   const checks = Array.from(scope.querySelectorAll("[data-select-thread]"));
-  const selectAll = Array.from(scope.querySelectorAll("[data-select-all], [data-select-all-mobile]"));
+  const selectAll = Array.from(scope.querySelectorAll("[data-select-all]"));
   const count = form.querySelector("[data-selected-count]");
   const assigneeSelect = form.querySelector("[data-bulk-assignee]");
-  const bulkButtons = Array.from(form.querySelectorAll("[data-bulk-action]"));
+  const bulkButtons = Array.from(form.querySelectorAll("[data-bulk-action], [data-bulk-assign-menu]"));
   const completeButton = form.querySelector('[data-bulk-action="complete"]');
   const spamButton = form.querySelector('[data-bulk-action="spam"]');
 
@@ -74,8 +88,18 @@ export function setupBulkForm(root) {
     const hasOpen = openSelected.length > 0;
     form.dataset.hasSelection = selected.length > 0 ? "true" : "false";
     const modeContainer = resultsContainer();
-    if (modeContainer && selected.length === 0) {
+    if (selected.length > 0 && isPhone()) {
+      enterSelectionMode(); // Also when a keyboard, or a wider window before this, selected it.
+    }
+    // On a phone, selecting is over when the operator says so.
+    if (modeContainer && selected.length === 0 && !isPhone()) {
       modeContainer.removeAttribute("data-selection-mode");
+    }
+    const pickCount = document.querySelector("[data-pick-count]");
+    if (pickCount) {
+      pickCount.textContent = `${selected.length} selected`;
+      document.querySelector("[data-pick-all]").textContent =
+        checks.length > 0 && selected.length === checks.length ? "Select none" : "Select all";
     }
     count.textContent = selected.length > 0 ? selected.length + " selected" : "";
     setBulkControlDisabled(assigneeSelect, !hasOpen);
@@ -171,11 +195,17 @@ export function setupLongPress() {
     }
     pressRow = null;
   }
+  // The subject is a link, and the browser has a menu of its own for those.
+  document.addEventListener("contextmenu", (event) => {
+    if ((pressRow || suppressNextRowClick) && event.target.closest("a.thread-link")) {
+      event.preventDefault();
+    }
+  });
   document.addEventListener("pointerdown", (event) => {
     if (event.pointerType === "mouse" || event.button !== 0) {
       return;
     }
-    if (event.target.closest("a, button, select, input, label, details[data-row-menu], dialog")) {
+    if (event.target.closest("a:not(.thread-link), button, select, input, label, details[data-row-menu], dialog")) {
       return;
     }
     const row = event.target.closest("tr.thread-row");
