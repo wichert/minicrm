@@ -81,6 +81,7 @@ type InboxViewData struct {
 	// ClearSearchURL is the current inbox URL with the search term removed.
 	ClearSearchURL string
 	// WideLayout marks the pages that show the workspace, which uses the whole window.
+	Platform   string // See PlatformFor.
 	WideLayout bool
 	// AssignableUsers maps thread UUID (string) to the users who may be assigned
 	// that thread: only active users with access to the thread's account. The row
@@ -178,6 +179,7 @@ type ReplyRecipientView struct {
 
 // ThreadDetailViewData holds data for rendering a single conversation thread.
 type ThreadDetailViewData struct {
+	Platform     string // See PlatformFor.
 	WideLayout   bool
 	Title        string
 	AppName      string
@@ -253,6 +255,7 @@ type AuditEntryView struct {
 
 // SettingsViewData holds data for the admin settings and user management page.
 type SettingsViewData struct {
+	Platform        string // See PlatformFor.
 	WideLayout      bool
 	Title           string
 	AppName         string
@@ -273,6 +276,7 @@ type SettingsViewData struct {
 
 // ErrorViewData holds data for the styled error page.
 type ErrorViewData struct {
+	Platform     string // See PlatformFor.
 	WideLayout   bool
 	Title        string
 	AppName      string
@@ -284,6 +288,18 @@ type ErrorViewData struct {
 	StatusCode   int
 	Heading      string
 	Message      string
+}
+
+// PlatformFor returns the look that phones get for a User-Agent: "ios" for Apple devices, and
+// otherwise "android". iPads, and iPhones that ask for the desktop website, say they are a Mac.
+// Only these two values reach the page; the look is CSS for narrow windows (phone.css).
+func PlatformFor(userAgent string) string {
+	for _, device := range []string{"iPhone", "iPad", "iPod", "Macintosh"} {
+		if strings.Contains(userAgent, device) {
+			return "ios"
+		}
+	}
+	return "android"
 }
 
 // FormatTimestamp converts t into the configured IANA displayTimezone without repeating
@@ -957,6 +973,7 @@ func RenderSettings(w io.Writer, data SettingsViewData) error {
 
 // ActivityViewData holds data for the admin full-activity page.
 type ActivityViewData struct {
+	Platform     string // See PlatformFor.
 	WideLayout   bool
 	Title        string
 	AppName      string

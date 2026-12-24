@@ -1,12 +1,15 @@
 <!DOCTYPE html>
-<html lang="en">
+{{/* The platform decides the look on phones; see views.PlatformFor and phone.css. */ -}}
+<html lang="en" data-platform="{{.Platform}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#14142b">
+  {{/* The header of the iPhone look is white, but only on phones: a Mac has the dark one. */}}
+  {{if eq .Platform "ios"}}<meta name="theme-color" media="(max-width: 768px)" content="#ffffff">
+  {{end}}<meta name="theme-color" content="#14142b">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="{{if eq .Platform "ios"}}default{{else}}black-translucent{{end}}">
   <meta name="apple-mobile-web-app-title" content="{{if .AppShortName}}{{.AppShortName}}{{else if .AppName}}{{.AppName}}{{else}}MiniCRM{{end}}">
   <meta name="referrer" content="no-referrer">
   {{/* htmx must not keep copies of pages with customer data in localStorage. Browser

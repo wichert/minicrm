@@ -140,6 +140,8 @@ function fitAboveKeyboard(reply, signal) {
     if (view.scale === 1) {
       reply.style.setProperty("--reply-top", `${Math.round(view.offsetTop)}px`);
       reply.style.setProperty("--reply-height", `${Math.round(view.height)}px`);
+      // The bars of the browser take less than this, and every keyboard more.
+      reply.toggleAttribute("data-above-keyboard", window.innerHeight - view.height > 150);
     }
   };
   view.addEventListener("resize", fit, { signal });

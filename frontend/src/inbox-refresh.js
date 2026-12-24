@@ -414,7 +414,9 @@ export function setupPullToRefresh(refresh) {
         style.removeProperty("transform");
       });
     };
-    if (!animate) {
+    // A transform also moves what is fixed to the screen, such as the buttons for the selected
+    // threads: they would be gone before the click that follows this touch.
+    if (!animate || !content.some(({ style }) => style.transform)) {
       clean();
       return;
     }

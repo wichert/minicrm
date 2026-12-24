@@ -523,6 +523,19 @@ describe("the reply on a phone", () => {
     expect([open(), view(), window.history.state.reply]).toEqual([false, "thread", undefined]);
   });
 
+  it("fits above the keyboard", async () => {
+    const view = Object.assign(new EventTarget(), { scale: 1, offsetTop: 0, height: window.innerHeight });
+    vi.stubGlobal("visualViewport", view);
+    await route.openThread(`/threads/${B}`);
+    const reply = document.querySelector("[data-reply]");
+    expect(reply.hasAttribute("data-above-keyboard")).toBe(false);
+    Object.assign(view, { offsetTop: 20, height: window.innerHeight - 300 });
+    view.dispatchEvent(new Event("resize"));
+    expect(reply.hasAttribute("data-above-keyboard")).toBe(true);
+    expect(reply.style.getPropertyValue("--reply-top")).toBe("20px");
+    expect(reply.style.getPropertyValue("--reply-height")).toBe(`${window.innerHeight - 300}px`);
+  });
+
   it("closes only the dialog on top of it with Back", async () => {
     await press("[data-open-reply]");
     const dialog = document.getElementById("confirm-dialog");

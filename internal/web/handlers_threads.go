@@ -363,6 +363,7 @@ func (s *Server) renderError(w http.ResponseWriter, r *http.Request, status int,
 	}
 	_ = render(w, views.ErrorViewData{
 		Title:        heading,
+		Platform:     views.PlatformFor(r.UserAgent()),
 		AppName:      b.Name,
 		AppShortName: b.ShortName,
 		ActiveNav:    "",
@@ -735,6 +736,7 @@ func (s *Server) HandleListThreads(w http.ResponseWriter, r *http.Request) {
 	b := s.appBranding()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	list.Title = "Threads"
+	list.Platform = views.PlatformFor(r.UserAgent())
 	list.AppName = b.Name
 	list.AppShortName = b.ShortName
 	list.ActiveNav = "threads"
@@ -1026,6 +1028,7 @@ func (s *Server) renderThreadDetail(w http.ResponseWriter, r *http.Request, user
 	if err := render(w, views.ThreadDetailViewData{
 		WideLayout:   listData != nil,
 		Title:        thread.SubjectDisplay,
+		Platform:     views.PlatformFor(r.UserAgent()),
 		AppName:      b.Name,
 		AppShortName: b.ShortName,
 		Flash:        s.popFlash(r),
@@ -1219,6 +1222,7 @@ func (s *Server) advanceToThread(w http.ResponseWriter, r *http.Request, user sq
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = views.RenderClosedPanel(w, views.ThreadDetailViewData{
 		Title:        "Threads",
+		Platform:     views.PlatformFor(r.UserAgent()),
 		AppName:      b.Name,
 		AppShortName: b.ShortName,
 		Flash:        views.Flash{Kind: flashKindSuccess, Message: message},

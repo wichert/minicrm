@@ -2,7 +2,9 @@
    only the browser window decides whether it applies. The markup is the same as on wide
    screens. frontend/src/phone.js connects the buttons that only show here, so what depends
    on those buttons starts with html.js: without JavaScript a phone gets the navigation, the
-   filters and the reply form in the page itself. */
+   filters and the reply form in the page itself.
+
+   The rules are for the Android look. The iPhone look at the end only has the differences. */
 
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
@@ -11,6 +13,10 @@
   --tabs: 44px;
   --line: #dbe1ea;
   --button-radius: 10px;
+  /* The open reply: the space above it, the height of its bar, and where that bar starts. */
+  --reply-gap: 0px;
+  --reply-bar: var(--bar);
+  --reply-buttons: calc(var(--safe-top) + 6px);
 }
 
 .workspace-page {
@@ -687,16 +693,21 @@ html.js [data-reply-open] > [data-complete-thread] {
    much room the keyboard leaves. */
 html.js [data-reply][data-reply-open] {
   position: fixed;
-  top: var(--reply-top, 0);
+  top: calc(var(--reply-top, 0px) + var(--reply-gap));
   right: 0;
   left: 0;
   z-index: 50;
   display: flex;
   flex-direction: column;
-  height: var(--reply-height, 100dvh);
-  padding: var(--bar) 0 calc(53px + var(--safe-bottom));
+  height: calc(var(--reply-height, 100dvh) - var(--reply-gap));
+  padding: var(--reply-bar) 0 calc(53px + var(--safe-bottom));
   border: 0;
   animation: rise 200ms ease-out;
+}
+
+/* The keyboard covers the bottom of the screen, so nothing has to stay free there. */
+[data-above-keyboard] {
+  --safe-bottom: 0px;
 }
 
 @keyframes rise {
@@ -770,7 +781,7 @@ html.js [data-reply-open] [data-close-reply],
 html.js [data-reply-open] [data-draft-status],
 html.js [data-reply-open] .reply-footer .btn-primary {
   position: absolute;
-  top: calc(var(--safe-top) + 6px);
+  top: var(--reply-buttons);
   height: 44px;
   min-height: 44px;
   margin: 0;
@@ -1099,5 +1110,532 @@ html.js .workspace-page .flash-dismiss {
   .confirm-dialog[open],
   html.js [data-reply][data-reply-open] {
     animation: none;
+  }
+}
+
+/* ---------- iPhone ---------- */
+
+[data-platform="ios"] {
+  --bar: calc(60px + var(--safe-top));
+  --large-bar: calc(108px + var(--safe-top));
+  --tabs: 52px;
+  --line: #e2e2e8;
+  --fill: #eeeef3;
+  --button-radius: 99px;
+  --reply-gap: calc(14px + var(--safe-top));
+  --reply-bar: 68px;
+  --reply-buttons: 12px;
+  --ease: cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+[data-platform="ios"] body {
+  letter-spacing: -0.012em;
+}
+
+/* The header lies over the page, which always has room for the large title. */
+html.js[data-platform="ios"] body > header {
+  position: fixed;
+  right: 0;
+  left: 0;
+}
+
+html.js[data-platform="ios"] .app-bar,
+html.js[data-platform="ios"] .pick-bar,
+html.js[data-platform="ios"] [data-view="list"] .filter-inline {
+  background: var(--surface);
+  color: var(--text);
+}
+
+html.js[data-platform="ios"] .app-bar,
+html.js[data-platform="ios"] .pick-bar {
+  position: relative;
+  align-items: flex-start;
+  height: var(--large-bar);
+  padding: calc(8px + var(--safe-top)) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+  transition: height 300ms var(--ease);
+}
+
+html.js[data-platform="ios"] .app-bar-title,
+html.js[data-platform="ios"] .pick-bar strong {
+  position: absolute;
+  top: calc(56px + var(--safe-top));
+  left: max(16px, env(safe-area-inset-left));
+  max-width: calc(100% - 32px);
+  overflow: hidden;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 44px;
+  letter-spacing: -0.025em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: left 300ms var(--ease), transform 300ms var(--ease);
+}
+
+html.js[data-platform="ios"][data-scrolled] .app-bar,
+html.js[data-platform="ios"][data-scrolled] .pick-bar {
+  height: var(--bar);
+}
+
+html.js[data-platform="ios"][data-scrolled] .app-bar-title,
+html.js[data-platform="ios"][data-scrolled] .pick-bar strong {
+  left: 50%;
+  transform: translate(-50%, -48px) scale(0.5);
+}
+
+/* When a thread closes, the list is back at once as it was. */
+html[data-motion] .app-bar,
+html[data-motion] .app-bar-title,
+html[data-motion] .ws-bar {
+  transition: none !important;
+}
+
+[data-platform="ios"] .app-bar-tools {
+  margin-left: auto;
+  border-radius: 99px;
+  background: #f0f0f5;
+}
+
+[data-platform="ios"] .icon-more {
+  transform: rotate(90deg);
+}
+
+[data-platform="ios"] .pick-bar .icon-button,
+[data-platform="ios"] .pick-bar .text-button {
+  border-radius: 99px;
+  background: #f0f0f5;
+}
+
+html.js[data-platform="ios"] body:has([data-selection-mode="true"]) .pick-bar {
+  padding-left: max(16px, env(safe-area-inset-left));
+}
+
+[data-platform="ios"] .pick-bar .text-button {
+  margin-left: auto;
+}
+
+html.js[data-platform="ios"] [data-selection-mode="true"] .bulk-actions {
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+}
+
+[data-platform="ios"] .icon-button,
+[data-platform="ios"] .text-button {
+  border-radius: 99px;
+}
+
+[data-platform="ios"] .app-bar :focus-visible,
+[data-platform="ios"] .pick-bar :focus-visible,
+[data-platform="ios"] .search-cancel:focus-visible {
+  outline-color: var(--primary);
+}
+
+html.js[data-platform="ios"] .ws-bar {
+  position: fixed;
+  top: var(--large-bar);
+  right: 0;
+  left: 0;
+  border-bottom-color: transparent;
+  transition: top 300ms var(--ease), border-color 300ms;
+}
+
+html.js[data-platform="ios"][data-scrolled] .ws-bar {
+  top: var(--bar);
+  border-bottom-color: var(--line);
+}
+
+html.js[data-platform="ios"] [data-view="list"] .ws-list {
+  padding-top: calc(var(--large-bar) + var(--tabs) + 1px);
+}
+
+html.js[data-platform="ios"] [data-view="list"] .ws-bar:has(.filter-line:not([hidden])) ~ .ws-body .ws-list {
+  padding-top: calc(var(--large-bar) + var(--tabs) + 46px);
+}
+
+html.js[data-platform="ios"] body:not(.workspace-page):not(:has(.workspace)) main {
+  margin-top: 0;
+  padding-top: calc(var(--large-bar) + 8px);
+}
+
+/* The search has no title, so it needs less room. */
+html.js[data-platform="ios"] body[data-searching] {
+  --large-bar: var(--bar);
+}
+
+html.js[data-platform="ios"] body[data-searching] .search-field input[type="search"] {
+  border-radius: 99px;
+  background: var(--fill);
+}
+
+[data-platform="ios"] .search-cancel {
+  color: var(--primary-strong);
+  font-weight: 500;
+}
+
+/* The tabs are one control with a part for each choice. */
+[data-platform="ios"] .tabs {
+  height: 42px;
+  margin: 0 max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  padding: 3px;
+  border-radius: 99px;
+  background: var(--fill);
+}
+
+[data-platform="ios"] .tabs-main {
+  border-radius: 99px;
+}
+
+[data-platform="ios"] .tab {
+  position: relative;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 99px;
+  font-size: 13px;
+}
+
+/* A finger needs more than what shows. */
+[data-platform="ios"] .tab::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+
+[data-platform="ios"] .tab[aria-current="true"],
+[data-platform="ios"] .tab-more[data-active-more="true"] > .tab-more-trigger {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.16);
+}
+
+/* ---------- iPhone: list ---------- */
+
+[data-platform="ios"] .thread-row {
+  border: 0;
+}
+
+[data-platform="ios"] .thread-row::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: max(16px, env(safe-area-inset-left));
+  height: 1px;
+  background: var(--line);
+}
+
+[data-platform="ios"] [data-selection-mode="true"] .thread-row::before {
+  left: 60px;
+}
+
+[data-platform="ios"] .thread-link {
+  font-size: 17px;
+}
+
+[data-platform="ios"] .thread-customer,
+[data-platform="ios"] .thread-snippet {
+  font-size: 15px;
+}
+
+[data-platform="ios"] .ws-list .badge,
+[data-platform="ios"] .ws-list .wait-badge,
+[data-platform="ios"] .thread-facts .badge,
+[data-platform="ios"] .thread-facts .wait-badge,
+[data-platform="ios"] .fact-assignee {
+  border-color: transparent;
+}
+
+[data-platform="ios"] .select-label input {
+  appearance: none;
+  position: relative;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1.5px solid #8a8f9c;
+  border-radius: 50%;
+}
+
+[data-platform="ios"] .select-label input:checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+[data-platform="ios"] .select-label input:checked::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 7px;
+  width: 6px;
+  height: 11px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+/* ---------- iPhone: buttons ---------- */
+
+[data-platform="ios"] .sheet .btn,
+[data-platform="ios"] .dialog-actions .btn,
+html.js[data-platform="ios"] .bulk-actions .btn,
+html.js[data-platform="ios"] [data-complete-thread] {
+  border-color: transparent;
+  background: var(--fill);
+  color: var(--text);
+  font-size: 17px;
+}
+
+html.js[data-platform="ios"] .reply-open {
+  border-color: transparent;
+  font-size: 17px;
+}
+
+[data-platform="ios"] .sheet .btn-primary,
+[data-platform="ios"] .dialog-actions .btn-primary,
+html.js[data-platform="ios"] .bulk-actions [data-bulk-action="complete"] {
+  background: var(--primary);
+  color: #fff;
+}
+
+[data-platform="ios"] .dialog-actions .btn-danger,
+html.js[data-platform="ios"] .bulk-actions [data-bulk-action="spam"] {
+  color: var(--danger-strong);
+}
+
+/* ---------- iPhone: open thread ---------- */
+
+html.js[data-platform="ios"] .thread-bar {
+  gap: 8px;
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+}
+
+html.js[data-platform="ios"] .thread-nav {
+  gap: 8px;
+}
+
+html.js[data-platform="ios"] .back-link,
+html.js[data-platform="ios"] .thread-bar .btn-icon,
+html.js[data-platform="ios"] .thread-bar .icon-button {
+  border-radius: 99px;
+  background: #f0f0f5;
+}
+
+html.js[data-platform="ios"] [data-reply]:not([data-reply-open]) {
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+}
+
+/* The reply is a card, with the dark page behind it. */
+html.js[data-platform="ios"] [data-reply][data-reply-open] {
+  border-radius: 30px 30px 0 0;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.32);
+}
+
+html.js[data-platform="ios"] [data-reply-open] [data-close-reply] {
+  left: 16px;
+  border-radius: 99px;
+  background: #f0f0f5;
+}
+
+html.js[data-platform="ios"] [data-reply-open] [data-draft-status] {
+  left: 72px;
+}
+
+html.js[data-platform="ios"] [data-reply-open] .reply-footer .btn-primary {
+  right: 16px;
+}
+
+html.js[data-platform="ios"] [data-reply-open] [role="toolbar"] .btn {
+  border-radius: 99px;
+}
+
+/* ---------- iPhone: sheets, menus and questions ---------- */
+
+[data-platform="ios"] .filter-sheet {
+  padding-top: 14px;
+  border-radius: 34px 34px 0 0;
+  background: #f2f2f7;
+}
+
+/* In Safari the bottom edge is above the toolbar, and what is behind that gets one color. A
+   sheet that floats, as small ones in iOS do, fits with it. It appears in its place, because
+   Safari takes the color from the first thing it sees at that edge. */
+@media (display-mode: browser) {
+  [data-platform="ios"] .filter-sheet {
+    inset: auto 8px 8px;
+    width: auto;
+    border-radius: 34px;
+  }
+
+  [data-platform="ios"] .filter-sheet[open] {
+    animation-name: appear;
+  }
+}
+
+@keyframes appear {
+  from { opacity: 0; transform: scale(0.96); }
+}
+
+[data-platform="ios"] .filter-sheet h2 {
+  margin-bottom: 14px;
+  font-size: 17px;
+  text-align: center;
+}
+
+[data-platform="ios"] .sheet .filter-fields {
+  gap: 0;
+  margin: 0 16px;
+  padding: 0;
+  border-radius: 24px;
+  background: var(--surface);
+}
+
+[data-platform="ios"] .sheet .inline-field {
+  display: flex;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 0 10px 0 16px;
+  font-size: 17px;
+  font-weight: 400;
+}
+
+[data-platform="ios"] .sheet .inline-field + .inline-field {
+  border-top: 1px solid var(--line);
+}
+
+[data-platform="ios"] .sheet .inline-field select {
+  width: auto;
+  max-width: 62%;
+  border: 0;
+  background: transparent;
+  color: #56667a;
+  font-size: 17px;
+  text-align: right;
+  text-align-last: right;
+}
+
+[data-platform="ios"] .filter-sheet > .btn {
+  width: calc(100% - 32px);
+  margin: 18px 16px 0;
+}
+
+/* A menu opens next to its button. menu.js says where that is. */
+[data-platform="ios"] .menu-sheet {
+  inset: calc(var(--anchor-bottom, 0px) + 6px) max(16px, env(safe-area-inset-right)) auto auto;
+  width: 256px;
+  max-height: calc(100dvh - var(--anchor-bottom, 0px) - 24px - var(--safe-bottom));
+  padding: 8px 0;
+  border-radius: 26px;
+  box-shadow: 0 10px 40px rgba(15, 23, 42, 0.24);
+}
+
+[data-platform="ios"] .menu-sheet[data-from="below"] {
+  inset: auto auto calc(100dvh - var(--anchor-top, 0px) + 10px) max(16px, env(safe-area-inset-left));
+  max-height: calc(var(--anchor-top, 0px) - 24px - var(--safe-top));
+}
+
+[data-platform="ios"] .menu-sheet[open],
+[data-platform="ios"] .confirm-dialog[open] {
+  animation: pop 160ms ease-out;
+  transform-origin: top right;
+}
+
+[data-platform="ios"] .menu-sheet[data-from="below"][open] {
+  transform-origin: bottom left;
+}
+
+@keyframes pop {
+  from { transform: scale(0.85); opacity: 0; }
+}
+
+[data-platform="ios"] .menu-sheet::backdrop {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+[data-platform="ios"] .menu-sheet h2 {
+  margin: 8px 20px 4px;
+  color: #56667a;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+[data-platform="ios"] .menu-item {
+  min-height: 46px;
+  font-size: 17px;
+}
+
+[data-platform="ios"] .confirm-dialog {
+  inset: 0 30px;
+  width: auto;
+  max-width: 420px;
+  height: fit-content;
+  margin: auto;
+  padding: 24px 0 18px;
+  border-radius: 34px;
+}
+
+[data-platform="ios"] .confirm-dialog[open] {
+  transform-origin: center;
+}
+
+[data-platform="ios"] .confirm-dialog h2 {
+  margin: 0 24px 6px;
+  font-size: 17px;
+}
+
+[data-platform="ios"] .confirm-dialog p {
+  margin: 0 24px 20px;
+}
+
+[data-platform="ios"] .dialog-actions {
+  margin: 0 18px;
+}
+
+[data-platform="ios"] .dialog-actions .btn {
+  padding: 0 6px;
+  font-size: 16px;
+}
+
+html.js[data-platform="ios"] .workspace-page .flash {
+  right: 16px;
+  bottom: calc(92px + var(--safe-bottom));
+  left: 16px;
+  padding-left: 20px;
+  border-radius: 28px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 4px 24px rgba(15, 23, 42, 0.24);
+}
+
+html.js[data-platform="ios"] .workspace-page .flash-error {
+  color: var(--danger-strong);
+}
+
+html.js[data-platform="ios"] .workspace-page .flash :focus-visible {
+  outline-color: var(--primary);
+}
+
+[data-platform="ios"][data-motion="open"]::view-transition-new(root) {
+  animation: push 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+[data-platform="ios"][data-motion="close"]::view-transition-old(root) {
+  animation: push 280ms cubic-bezier(0.8, 0, 0.8, 0.2) reverse forwards;
+}
+
+@keyframes push {
+  from { transform: translateX(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-platform="ios"] .menu-sheet[open],
+  [data-platform="ios"] .confirm-dialog[open] {
+    animation: none;
+  }
+
+  html.js[data-platform="ios"] .app-bar,
+  html.js[data-platform="ios"] .pick-bar,
+  html.js[data-platform="ios"] .app-bar-title,
+  html.js[data-platform="ios"] .pick-bar strong,
+  html.js[data-platform="ios"] .ws-bar {
+    transition: none;
   }
 }

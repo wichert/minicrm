@@ -174,3 +174,15 @@ describe("selecting", () => {
     expect(submitted).toEqual(["bulk-spam-form"]);
   });
 });
+
+describe("the large title", () => {
+  it("shrinks after scrolling, and grows again near the top", () => {
+    const small = [0, 48, 49, 30, 24, 23, 40].map((y) => {
+      window.scrollY = y;
+      window.dispatchEvent(new Event("scroll"));
+      return document.documentElement.hasAttribute("data-scrolled");
+    });
+    expect(small).toEqual([false, false, true, true, true, false, false]);
+    window.scrollY = 0;
+  });
+});

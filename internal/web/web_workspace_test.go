@@ -635,3 +635,36 @@ func TestPagesHavePhoneControls(t *testing.T) {
 	wantAll(t, "settings", settings, "data-open-menu")
 	wantNone(t, "settings", settings, "data-open-search", "data-open-filter", "data-stop-selecting")
 }
+
+// Every page has to say which look a phone gets, and only one of the two known values.
+func TestPagesFollowThePlatform(t *testing.T) {
+	_, store, router, _, _ := buildAccountTestServer(t)
+	threadID := uuid.New()
+	store.threads[threadID] = sqlc.Thread{
+		ID: threadID, AccountID: "support", SubjectDisplay: "On the phone", Status: sqlc.ThreadStatusNew,
+		CustomerEmail: "ann@client.example", LastMessageAt: time.Now().UTC(),
+	}
+	const (
+		iPhone  = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1"
+		android = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
+	)
+	for _, path := range []string{"/threads", "/threads/" + threadID.String(), "/settings", "/threads/" + uuid.NewString()} {
+		get := func(agent string) string {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req.Header.Set("User-Agent", agent)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			return rec.Body.String()
+		}
+		light := `<meta name="theme-color" media="(max-width: 768px)" content="#ffffff">`
+		page := get(iPhone)
+		wantAll(t, path, page, `<html lang="en" data-platform="ios">`, light, `status-bar-style" content="default"`)
+		if strings.Index(page, light) > strings.Index(page, `<meta name="theme-color" content="#14142b">`) {
+			t.Fatalf("%s: the first theme color that matches wins, so the one for phones must come first", path)
+		}
+		page = get(android)
+		wantAll(t, path, page, `<html lang="en" data-platform="android">`, `status-bar-style" content="black-translucent"`)
+		wantNone(t, path, page, light)
+		wantAll(t, path, get(`"><script>alert(1)</script>`), `<html lang="en" data-platform="android">`)
+	}
+}

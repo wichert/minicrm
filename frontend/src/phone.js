@@ -11,10 +11,41 @@ const filterSelects = () => Array.from(filterForm()?.elements || []).filter((fie
 const isDefault = (select) => !select.value || select.value === "newest";
 const press = (root, selector) => root.querySelector(selector)?.click();
 
+/* ---------- The large title ---------- */
+
+// The two limits differ, so that the title does not flicker around one of them.
+const SHRINK_ABOVE = 48;
+const GROW_BELOW = 24;
+
+/* On an iPhone the title is large at the top of the page and shrinks into the header after
+   scrolling; phone.css has the movement. The room for the large title never changes while
+   scrolling, because that would move the list under the finger. */
+function sizeTitle() {
+  const page = document.documentElement;
+  const small = page.hasAttribute("data-scrolled");
+  if (window.scrollY > SHRINK_ABOVE || (small && window.scrollY >= GROW_BELOW)) {
+    page.setAttribute("data-scrolled", "");
+  } else {
+    page.removeAttribute("data-scrolled");
+  }
+}
+
+// The search needs no room for a large title. A list that was scrolled does not move by that.
+function keepListInPlace(change) {
+  const list = document.querySelector("[data-inbox-results]");
+  const before = list.getBoundingClientRect().top;
+  change();
+  if (window.scrollY > 0) {
+    window.scrollBy(0, list.getBoundingClientRect().top - before);
+  }
+}
+
 /* ---------- Search and filters ---------- */
 
 function openSearch() {
-  document.body.dataset.searching = "";
+  keepListInPlace(() => {
+    document.body.dataset.searching = "";
+  });
   const field = filterForm().elements.q;
   field.focus();
   field.select();
@@ -24,7 +55,9 @@ function closeSearch() {
   const field = filterForm().elements.q;
   const searched = field.defaultValue !== "";
   field.value = "";
-  delete document.body.dataset.searching;
+  keepListInPlace(() => {
+    delete document.body.dataset.searching;
+  });
   if (searched) {
     filterForm().requestSubmit();
   }
@@ -175,5 +208,7 @@ export function setupPhone() {
       BUTTONS[selector](button);
     }
   });
+  window.addEventListener("scroll", sizeTitle, { passive: true });
+  sizeTitle();
   showFilters();
 }

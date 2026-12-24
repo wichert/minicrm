@@ -14,7 +14,8 @@
     <button type="button" class="text-button" data-clear-filters>Clear</button>
   </div>
   <dialog class="sheet filter-sheet" data-filter-sheet aria-labelledby="filter-sheet-title">
-    <h2 id="filter-sheet-title">Filter and sort</h2>
+    {{/* Safari would open the first select if that got the focus. */}}
+    <h2 id="filter-sheet-title" tabindex="-1" autofocus>Filter and sort</h2>
     <div class="sheet-fields" data-filter-slot></div>
     <button type="button" class="btn btn-primary" data-close-sheet>Show threads</button>
   </dialog>

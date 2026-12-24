@@ -259,6 +259,19 @@ describe("setupPullToRefresh", () => {
     expect(refresh.repaint).toHaveBeenCalledTimes(1);
   });
 
+  it("does not touch the list after an ordinary tap", () => {
+    // With a transform, the list would carry off the fixed buttons before the click arrives.
+    setupPullToRefresh({ trigger: vi.fn(), repaint: vi.fn() });
+    dispatch(contentTarget(), "touchstart", 100);
+    dispatch(contentTarget(), "touchend");
+    expect(contentTarget().style.transform).toBe("");
+
+    document.querySelector("[data-inbox-results]").dataset.selectionMode = "true";
+    dispatch(contentTarget(), "touchstart", 100);
+    dispatch(contentTarget(), "touchend");
+    expect(contentTarget().style.transform).toBe("");
+  });
+
   it("ignores gestures that start while a dialog or row menu is open", () => {
     document.body.insertAdjacentHTML("beforeend", "<dialog open></dialog>");
     const refresh = { trigger: vi.fn(), repaint: vi.fn() };
