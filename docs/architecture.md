@@ -140,7 +140,9 @@ The UI is **server-rendered HTML with progressive enhancement**. There is no SPA
 
 Mutating actions (transition, assign, reopen & merge, reply, bulk actions) stay ordinary `POST` forms with redirect-with-flash — server-side redirects, the `data-confirm` `<dialog>` flow, and CSRF protection all keep working unchanged.
 
-**CSP constraint.** `script-src 'self'` forbids inline script and `eval`. htmx compiles trigger *filters* (`every 60s [cond]`) with `new Function`, so triggers are unconditional and behavioural gating is done in a `htmx:beforeRequest` listener that calls `event.preventDefault()` (see `frontend/src/inbox-refresh.js`, `isPaused()`). `htmx.config.allowEval` therefore stays at its default `false`.
+**CSP constraint.** `script-src 'self'` forbids inline script and `eval`. htmx compiles trigger *filters* (`every 60s [cond]`) with `new Function`, so triggers are unconditional and behavioural gating is done in a `htmx:beforeRequest` listener that calls `event.preventDefault()` (see `frontend/src/inbox-refresh.js`, `isPaused()`). `htmx.config.allowEval` is therefore set to `false` in the `htmx-config` meta tag (`layout_header.html`).
+
+**No page copies in the browser.** The same meta tag sets `historyCacheSize` to `0`, so htmx never stores pages with customer data in `localStorage`, and `refreshOnHistoryMiss`, so Back loads the page from the server instead.
 
 **JavaScript layer (`frontend/src/` → `internal/web/static/app.js`).** Written as ES modules and bundled/minified by `esbuild` (`cd frontend && npm run build`). The bundle is committed and CI fails if it is stale. Modules: `inbox-refresh.js` (pause logic, selection restore across swaps, pull-to-refresh), `draft.js` (reply draft autosave with revision/409 conflict handling), `selection.js` (bulk selection), `rows.js`, `tabs.js`, `chrome.js`, `frames.js` (sandboxed email iframe sizing), `split-pane.js`, `keys.js` (keyboard navigation), `reply.js` (reply sheet). `draft.js` is unit-tested with vitest + jsdom; see [`docs/testing.md`](./testing.md).
 

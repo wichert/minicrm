@@ -725,6 +725,12 @@ func (s *Server) loadInboxList(ctx context.Context, user sqlc.User, r *http.Requ
 	return data, nil
 }
 
+// wantsFragment reports whether htmx asks for part of a page. When htmx restores a page
+// from the browser history it also sends HX-Request, but then needs the whole document.
+func wantsFragment(r *http.Request) bool {
+	return r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-History-Restore-Request") != "true"
+}
+
 // HandleListThreads renders the filterable thread inbox.
 func (s *Server) HandleListThreads(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -767,7 +773,7 @@ func (s *Server) HandleListThreads(w http.ResponseWriter, r *http.Request) {
 	// A request from htmx asks for the results region only (poll or filter change);
 	// a normal navigation gets the whole page. The fragment carries the region plus
 	// out-of-band results-count and tab-strip updates.
-	if r.Header.Get("HX-Request") == "true" {
+	if wantsFragment(r) {
 		if err := views.RenderInboxResults(w, list); err != nil {
 			s.renderError(w, r, http.StatusInternalServerError, "Inbox unavailable", "We could not render the conversation threads.")
 		}
@@ -910,7 +916,7 @@ func (s *Server) HandleThreadList(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusNotFound, "Thread not found", "This conversation does not exist or you do not have access to its mail account.")
 		return
 	}
-	if r.Header.Get("HX-Request") != "true" {
+	if !wantsFragment(r) {
 		// Rebuild the target from the route parameter plus allowlisted filter
 		// params instead of redirecting to the raw request URI: a request line such
 		// as `GET //other.example/...` parses as protocol-relative, so echoing the

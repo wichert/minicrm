@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -216,5 +217,46 @@ func TestSplitPaneRedirectIsNotOpenRedirect(t *testing.T) {
 	want := "/threads/" + threadID.String() + "?status=new"
 	if loc != want {
 		t.Errorf("Location = %q, want %q", loc, want)
+	}
+}
+
+// htmx also sends HX-Request when it restores a page from the browser history, and then
+// replaces the whole document with the answer.
+func TestHistoryRestoreGetsWholePage(t *testing.T) {
+	_, _, router, _, _ := buildAccountTestServer(t)
+	req := httptest.NewRequest(http.MethodGet, "/threads", nil)
+	req.Header.Set("HX-Request", "true")
+	req.Header.Set("HX-History-Restore-Request", "true")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "<!DOCTYPE html>") {
+		t.Fatal("a history restore must get the whole page, not a fragment")
+	}
+}
+
+// Pages contain customer data and must not be copied to the browser's localStorage, where
+// they would outlive the session.
+func TestPagesDisableHTMXHistoryCache(t *testing.T) {
+	_, _, router, _, _ := buildAccountTestServer(t)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/threads", nil))
+	_, config, found := strings.Cut(rec.Body.String(), `<meta name="htmx-config" content='`)
+	if !found {
+		t.Fatal("page has no htmx-config")
+	}
+	config, _, _ = strings.Cut(config, `'`)
+	var got struct {
+		HistoryCacheSize     *int  `json:"historyCacheSize"`
+		RefreshOnHistoryMiss bool  `json:"refreshOnHistoryMiss"`
+		AllowEval            *bool `json:"allowEval"`
+	}
+	if err := json.Unmarshal([]byte(config), &got); err != nil {
+		t.Fatalf("htmx-config is not valid JSON: %v", err)
+	}
+	if got.HistoryCacheSize == nil || *got.HistoryCacheSize != 0 || !got.RefreshOnHistoryMiss {
+		t.Errorf("htmx must not cache pages and must reload on Back, got %s", config)
+	}
+	if got.AllowEval == nil || *got.AllowEval {
+		t.Errorf("htmx eval must be off, got %s", config)
 	}
 }

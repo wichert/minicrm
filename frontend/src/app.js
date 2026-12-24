@@ -25,6 +25,14 @@ document.addEventListener("DOMContentLoaded", () => {
   // is scoped under html.js so the no-JS experience stays as today.
   document.documentElement.classList.add("js");
 
+  // Earlier versions let htmx store copies of the thread list here. They contain
+  // customer data and outlive the session, so remove what is left of them.
+  try {
+    window.localStorage.removeItem("htmx-history-cache");
+  } catch {
+    // Storage can be unavailable; then there is nothing to remove either.
+  }
+
   setupFilterAutoSubmit();
   setupAutoSubmit();
   setupTabStrips();
