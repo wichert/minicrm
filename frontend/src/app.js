@@ -12,6 +12,7 @@ import { setupRowLinks, setupRowMenus } from "./rows.js";
 import { setupTabStrips, setupTabOverflowResize } from "./tabs.js";
 import { setupInboxAutoRefresh, setupPullToRefresh } from "./inbox-refresh.js";
 import { setupKeyboardNav } from "./keys.js";
+import { setupDivider } from "./divider.js";
 import { mountPanel } from "./panel.js";
 import { listChanged, reloadThread, setupRoute, threadIsOpen } from "./route.js";
 import { sideBySide } from "./workspace.js";
@@ -48,6 +49,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   setupRoute();
   setupKeyboardNav();
+  setupDivider();
 
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {

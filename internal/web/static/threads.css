@@ -27,7 +27,8 @@
   padding: 0;
 }
 
-.workspace[data-view="list"] .ws-thread {
+.workspace[data-view="list"] .ws-thread,
+.ws-divider {
   display: none;
 }
 
@@ -1421,7 +1422,44 @@ html:not(.js) .thread-close {
   .workspace[data-view="thread"] .ws-list {
     flex: none;
     width: var(--ws-list-width);
+    /* What the buttons of the thread need; divider.js uses the same number. */
+    max-width: calc(100vw - 800px);
     border-right: 1px solid var(--border-strong);
+  }
+
+  /* It lies over the line between the list and the thread, and takes no space itself. */
+  html.js .workspace[data-view="thread"] .ws-divider {
+    position: relative;
+    z-index: 10;
+    display: block;
+    flex: none;
+    width: 11px;
+    margin: 0 -5px 0 -6px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .ws-divider::after {
+    content: "";
+    position: absolute;
+    inset: 0 4px;
+    border-radius: 2px;
+  }
+
+  .ws-divider:hover::after,
+  .ws-divider:focus-visible::after,
+  [data-resizing] .ws-divider::after {
+    background: var(--primary);
+  }
+
+  .ws-divider:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+
+  [data-resizing] {
+    cursor: col-resize;
+    user-select: none;
   }
 
   /* The heading and the reply stay where they are; the messages scroll in between. */

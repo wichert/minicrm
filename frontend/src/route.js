@@ -111,6 +111,13 @@ function showFlash(flash) {
   document.getElementById("flash-region").replaceWith(document.adoptNode(flash));
 }
 
+// Shows where the thread came from. Going from one thread to another does not move.
+function slideIn(panel) {
+  if (sideBySide() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    panel.animate?.([{ transform: "translateX(32px)" }, { transform: "none" }], { duration: 160, easing: "ease-out" });
+  }
+}
+
 // Returns a function that finds the control that has the focus now in another panel.
 function rememberFocus(panel) {
   const active = document.activeElement;
@@ -149,7 +156,8 @@ export function showPanel({ panel, title, flash }, { sent = false } = {}) {
   frozen = null;
   old.inert = false;
   setBusy(false);
-  if (workspace().dataset.view === "list") {
+  const opening = workspace().dataset.view === "list";
+  if (opening) {
     listScroll = window.scrollY;
     clearSelection();
   }
@@ -171,6 +179,9 @@ export function showPanel({ panel, title, flash }, { sent = false } = {}) {
   showFlash(flash);
   document.title = title;
   const shown = threadPanel();
+  if (opening) {
+    slideIn(shown);
+  }
   mountPanel(shown);
   updatePosition();
   if (sent) {
