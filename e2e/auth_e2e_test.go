@@ -240,6 +240,7 @@ func startSelfContainedE2EServers(t *testing.T) string {
 		handler.ServeHTTP(w, r)
 	}))
 	t.Cleanup(crmSrv.Close)
+	idm.SetRedirectURIs(crmSrv.URL + "/auth/callback")
 
 	ctx := context.Background()
 	oidcProvider, err := auth.NewOIDCProvider(

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +29,9 @@ type Config struct {
 	// server emulates a public client: discovery advertises token endpoint auth method
 	// "none" and any client credentials sent to /token are rejected.
 	ClientSecret string
+	// RedirectURIs lists the registered client callback URLs. /authorize only redirects to
+	// an exact match, so an empty list rejects every authorization request.
+	RedirectURIs []string
 	Subject      string
 	Email        string
 	Name         string
@@ -118,6 +122,27 @@ func (s *Server) IssuerURL() string {
 	return s.cfg.IssuerURL
 }
 
+// SetRedirectURIs replaces the registered client callback URLs (useful when the client binds
+// to an ephemeral test port).
+func (s *Server) SetRedirectURIs(redirectURIs ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cfg.RedirectURIs = slices.Clone(redirectURIs)
+}
+
+// registeredRedirectURI returns the registered callback URL that exactly matches requested.
+// Callers must redirect to the returned value rather than to the untrusted request parameter.
+func (s *Server) registeredRedirectURI(requested string) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, registered := range s.cfg.RedirectURIs {
+		if registered == requested {
+			return registered, true
+		}
+	}
+	return "", false
+}
+
 // Handler returns an http.Handler serving the OIDC Discovery, JWKS, authorize, and token endpoints.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -159,13 +184,13 @@ func (s *Server) handleJWKS(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	clientID := strings.TrimSpace(q.Get("client_id"))
-	redirectURI := strings.TrimSpace(q.Get("redirect_uri"))
+	requestedRedirect := strings.TrimSpace(q.Get("redirect_uri"))
 	state := q.Get("state")
 	nonce := q.Get("nonce")
 	codeChallenge := strings.TrimSpace(q.Get("code_challenge"))
 	challengeMethod := strings.TrimSpace(q.Get("code_challenge_method"))
 
-	if clientID == "" || redirectURI == "" {
+	if clientID == "" || requestedRedirect == "" {
 		http.Error(w, "missing client_id or redirect_uri", http.StatusBadRequest)
 		return
 	}
@@ -177,6 +202,11 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	redirectURI, ok := s.registeredRedirectURI(requestedRedirect)
+	if !ok {
+		http.Error(w, "unregistered redirect_uri", http.StatusBadRequest)
+		return
+	}
 	parsedRedirect, err := url.Parse(redirectURI)
 	if err != nil || (parsedRedirect.Scheme != "http" && parsedRedirect.Scheme != "https") || parsedRedirect.Host == "" {
 		http.Error(w, "invalid redirect_uri", http.StatusBadRequest)
@@ -209,7 +239,6 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		qOut.Set("state", state)
 	}
 	parsedRedirect.RawQuery = qOut.Encode()
-	// #nosec G710 -- OIDC /authorize redirects back to the client's validated http/https redirect_uri
 	http.Redirect(w, r, parsedRedirect.String(), http.StatusFound)
 }
 

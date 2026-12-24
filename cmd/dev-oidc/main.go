@@ -16,6 +16,9 @@ import (
 	"github.com/wichert/minicrm/internal/auth/devidm"
 )
 
+// defaultRedirectURLs covers a MiniCRM instance running on its default local port.
+const defaultRedirectURLs = "http://localhost:8080/auth/callback,http://127.0.0.1:8080/auth/callback"
+
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(logger)
@@ -31,6 +34,7 @@ func run(logger *slog.Logger) error {
 	issuer := flag.String("issuer", envOrDefault("DEV_OIDC_ISSUER_URL", ""), "OIDC issuer URL (defaults to http://<addr>)")
 	clientID := flag.String("client-id", envOrDefault("DEV_OIDC_CLIENT_ID", ""), "Optional expected OAuth2 client_id")
 	clientSecret := flag.String("client-secret", envOrDefault("DEV_OIDC_CLIENT_SECRET", ""), "Optional expected OAuth2 client_secret")
+	redirectURLs := flag.String("redirect-urls", envOrDefault("DEV_OIDC_REDIRECT_URLS", defaultRedirectURLs), "Comma-separated client callback URLs that /authorize may redirect to (exact match)")
 	sub := flag.String("sub", envOrDefault("DEV_OIDC_SUB", "dev-admin-sub"), "Fixed OIDC subject (sub) claim")
 	email := flag.String("email", envOrDefault("DEV_OIDC_EMAIL", "admin@example.com"), "Fixed OIDC email claim")
 	name := flag.String("name", envOrDefault("DEV_OIDC_NAME", "Dev Admin"), "Fixed OIDC name claim")
@@ -46,10 +50,11 @@ func run(logger *slog.Logger) error {
 		IssuerURL:    issuerURL,
 		ClientID:     *clientID,
 		ClientSecret: *clientSecret,
+		RedirectURIs: splitList(*redirectURLs),
 		Subject:      *sub,
 		Email:        *email,
 		Name:         *name,
-		Groups:       splitGroups(*groupsFlag),
+		Groups:       splitList(*groupsFlag),
 	})
 	if err != nil {
 		return err
@@ -77,10 +82,11 @@ func run(logger *slog.Logger) error {
 	logger.Info("dev_oidc_listening",
 		slog.String("addr", *addr),
 		slog.String("issuer_url", issuerURL),
+		slog.Any("redirect_urls", splitList(*redirectURLs)),
 		slog.String("sub", *sub),
 		slog.String("email", *email),
 		slog.String("name", *name),
-		slog.Any("groups", splitGroups(*groupsFlag)),
+		slog.Any("groups", splitList(*groupsFlag)),
 	)
 
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -89,8 +95,8 @@ func run(logger *slog.Logger) error {
 	return nil
 }
 
-// splitGroups parses a comma-separated list of OIDC group values.
-func splitGroups(raw string) []string {
+// splitList parses a comma-separated list, dropping blank entries.
+func splitList(raw string) []string {
 	var out []string
 	for _, part := range strings.Split(raw, ",") {
 		if v := strings.TrimSpace(part); v != "" {

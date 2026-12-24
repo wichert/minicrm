@@ -228,6 +228,7 @@ go run ./cmd/minicrm
 - `-issuer` / `DEV_OIDC_ISSUER_URL` (default `http://<addr>`)
 - `-client-id` / `DEV_OIDC_CLIENT_ID` (optional expected `client_id`)
 - `-client-secret` / `DEV_OIDC_CLIENT_SECRET` (optional expected `client_secret`)
+- `-redirect-urls` / `DEV_OIDC_REDIRECT_URLS` (comma-separated allowed callback URLs; default `http://localhost:8080/auth/callback,http://127.0.0.1:8080/auth/callback`). Must include `MINICRM_OIDC_REDIRECT_URL` if MiniCRM runs on another host or port.
 - `-sub` / `DEV_OIDC_SUB` (default `dev-admin-sub`)
 - `-email` / `DEV_OIDC_EMAIL` (default `admin@example.com`)
 - `-name` / `DEV_OIDC_NAME` (default `Dev Admin`)
