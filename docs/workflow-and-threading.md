@@ -72,6 +72,15 @@ Several people can take part in one thread. The reply form lists every sender an
 
 Who a message was sent to is stored in `emails.to_addresses` and `emails.cc_addresses` and shown above the message. Changing the recipients does not change the thread's customer.
 
+### Reply Drafts and Attachments
+A thread has one draft, shared by everybody with access to its mail account. It holds the text, the formatting and the attached files:
+
+- A file is uploaded as soon as it is added (`POST /threads/{id}/draft/attachments`) and becomes part of the draft with the next save (`PUT /threads/{id}/draft`, which lists the file IDs in `attachment_ids`). Everybody who can open the thread can view it (`GET /threads/{id}/draft/attachments/{attachment}`).
+- A file that could not be uploaded stays in the form's file input and is sent along with the reply.
+- Files sent along with a reply are stored as draft attachments first. When the reply is rejected, for example because no recipient is selected, the form still contains them. This does not work when the upload as a whole exceeds the size limit.
+- The limit of 20 MB applies to all files of a draft together, and is checked when saving and when sending.
+- **Reopen & Merge** moves the draft of the follow-up thread, including its files, to the original thread. It is refused when both threads have a different draft.
+
 ## 2. Workflow State Machine (`internal/workflow/service.go`)
 
 ```text

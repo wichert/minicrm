@@ -336,7 +336,7 @@ func applyState(ctx context.Context, opt Options, users map[string]sqlc.User, au
 			}
 		}
 		if body := strings.TrimSpace(thread.Draft); body != "" && thread.Status != StatusCompleted && thread.Status != StatusSpam {
-			if _, err := opt.Queries.AppendReplyDraft(ctx, row, body, "plain", "seed", false); err != nil {
+			if _, err := opt.Queries.AppendReplyDraft(ctx, row, body, "plain", nil, "seed", false); err != nil {
 				return fmt.Errorf("save draft on %s: %w", thread.ID, err)
 			}
 		}
@@ -456,7 +456,7 @@ func accountsByID(accounts []config.MailAccountConfig) map[string]config.MailAcc
 // RequiredSchemaVersion is the newest goose migration the seed CLI depends on. Bump it
 // whenever the seeding code starts relying on a new migration, so a half-migrated database
 // is rejected instead of failing later with a confusing SQL error.
-const RequiredSchemaVersion = 10
+const RequiredSchemaVersion = 11
 
 // ErrSchemaMissing reports that the application schema has not been created yet. It is
 // transient: the seed CLI waits for miniCRM to finish its startup migrations.

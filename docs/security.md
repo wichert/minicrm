@@ -77,6 +77,7 @@ In addition, `/emails/{id}/body` embeds a `<meta http-equiv="Content-Security-Po
 
 - **Account-Scoped Attachment Authorization**:
   - `/attachments/{id}/view` and `/attachments/{id}/download` resolve `attachment -> email -> account_id` and require the signed-in user to have access to that mail account (`sqlc.User.HasAccountAccess`), returning `404 Not Found` otherwise. This holds even when the same content-addressed blob is shared by attachments of several accounts.
+  - `/threads/{id}/draft/attachments/{attachment}` serves files of an unsent reply. It requires access to the thread's mail account and returns `404 Not Found` for a file of another thread. The same check applies to the file IDs submitted with a draft or a reply. It uses the same headers as `/attachments/{id}/view`.
   - `/emails/{id}/body` performs the same account-access check before rendering the isolated email body.
 - **Attachment Viewing & Download Hardening (`SetAttachmentInlineHeaders`, `SetAttachmentDownloadHeaders`)**:
   - `/attachments/{id}/download` sets:
@@ -88,4 +89,4 @@ In addition, `/emails/{id}/body` embeds a `<meta http-equiv="Content-Security-Po
 - **Cross-Site Request Forgery (CSRF) Protection**:
   - Enforced globally via Go's `http.NewCrossOriginProtection()` (`Sec-Fetch-Site` and `Origin` header validation) paired with `SameSite=Lax`, `HttpOnly`, `__Host-` prefixed `Secure` session cookies.
 - **Request Body Size Bounds**:
-  - Every `POST` handler wraps `r.Body` with `http.MaxBytesReader` (`64 KiB` for standard forms, `21 MiB` for multipart reply uploads: `20 MiB` for all attachments together plus room for the message) to prevent memory-exhaustion DoS attacks.
+  - Every `POST` handler wraps `r.Body` with `http.MaxBytesReader` (`64 KiB` for standard forms, `21 MiB` for multipart reply and draft attachment uploads: `20 MiB` for all attachments together plus room for the message) to prevent memory-exhaustion DoS attacks.

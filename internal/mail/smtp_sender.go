@@ -19,22 +19,17 @@ import (
 	gomail "github.com/wneessen/go-mail"
 )
 
-// OutgoingAttachmentInput represents an uploaded file attachment for an outbound reply.
-type OutgoingAttachmentInput struct {
-	Filename    string
-	ContentType string
-	Data        []byte
-}
-
 // ComposeReplyParams describes an operator's outbound reply to a thread.
 type ComposeReplyParams struct {
 	ThreadID     uuid.UUID
 	SenderUserID uuid.UUID
 	// Recipients are the selected addresses; each must be one of OutboxWorker.ReplyRecipients.
-	Recipients    []string
-	BodyText      string
-	Formatting    string
-	Attachments   []OutgoingAttachmentInput
+	Recipients []string
+	BodyText   string
+	Formatting string
+	// Attachments describe files that are already in the attachment store. The caller must
+	// have verified that they belong to the thread.
+	Attachments   []sqlc.Attachment
 	DraftRevision *uuid.UUID
 }
 
@@ -355,25 +350,8 @@ func (w *OutboxWorker) composeAndQueueReply(ctx context.Context, p ComposeReplyP
 	}
 
 	for _, att := range p.Attachments {
-		if len(att.Data) == 0 {
-			continue
-		}
-		blob, err := w.attachments.Save(ctx, bytes.NewReader(att.Data))
-		if err != nil {
-			return sqlc.Email{}, fmt.Errorf("save outbound attachment: %w", err)
-		}
-		ct := att.ContentType
-		if ct == "" {
-			ct = "application/octet-stream"
-		}
-		if _, err := w.store.CreateAttachment(ctx, sqlc.Attachment{
-			EmailID:        emailRec.ID,
-			Filename:       att.Filename,
-			ContentType:    ct,
-			SizeBytes:      blob.SizeBytes,
-			SHA256Hex:      blob.SHA256Hex,
-			StorageRelPath: blob.StorageRelPath,
-		}); err != nil {
+		att.EmailID = emailRec.ID
+		if _, err := w.store.CreateAttachment(ctx, att); err != nil {
 			return sqlc.Email{}, fmt.Errorf("insert outbound attachment row: %w", err)
 		}
 	}

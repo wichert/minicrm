@@ -88,7 +88,7 @@ describe("createDraftAutoSaver", () => {
     await saver.load();
 
     expect(saver.state.initialized).toBe(true);
-    expect(saver.state.saved).toBe(JSON.stringify(["server text", "markdown"]));
+    expect(saver.state.saved).toBe(JSON.stringify(["server text", "markdown", []]));
     // Remote text differing from the local field is not written back to the
     // textarea: the user keeps whatever they had typed.
     expect(parts.field.value).toBe("");
@@ -112,8 +112,8 @@ describe("createDraftAutoSaver", () => {
     timers.runAll();
     await vi.waitFor(() => expect(parts.revision.value).toBe("4"));
     const put = fetchImpl.mock.calls.find(([, options]) => options && options.method === "PUT");
-    expect(JSON.parse(put[1].body)).toEqual({ revision: "3", body: "hello", formatting: "markdown", discard: false });
-    expect(saver.state.saved).toBe(JSON.stringify(["hello", "markdown"]));
+    expect(JSON.parse(put[1].body)).toEqual({ revision: "3", body: "hello", formatting: "markdown", attachment_ids: [], discard: false });
+    expect(saver.state.saved).toBe(JSON.stringify(["hello", "markdown", []]));
   });
 
   it("stops autosaving and blocks submit after a 409 conflict", async () => {
@@ -202,5 +202,66 @@ describe("createDraftAutoSaver", () => {
     expect(discarded).toHaveBeenCalled();
     expect(parts.field.value).toBe("");
     expect(parts.status.textContent).toMatch(/discarded/i);
+  });
+
+  // attachments.js adds and removes these fields.
+  function attach(form, id) {
+    form.insertAdjacentHTML("beforeend", `<input type="checkbox" name="draft_attachment" value="${id}" checked>`);
+    form.dispatchEvent(new Event("attachmentschange"));
+  }
+
+  async function bound(parts, draft) {
+    const fetchImpl = routedFetch({ onGet: () => jsonResponse(draft), onPut: () => jsonResponse({ revision: "2" }) });
+    const timers = fakeTimers();
+    const saver = createDraftAutoSaver({ ...parts, fetchImpl, ...timers });
+    saver.bind();
+    await vi.waitFor(() => expect(saver.state.initialized).toBe(true));
+    const puts = () => fetchImpl.mock.calls.filter(([, options]) => options?.method === "PUT").map(([, options]) => JSON.parse(options.body));
+    return { saver, timers, puts };
+  }
+
+  it("saves uploaded files with the draft, also without any text", async () => {
+    const parts = makeForm();
+    const { saver, timers, puts } = await bound(parts, { revision: "1", body: "", formatting: "markdown" });
+    attach(parts.form, "file-1");
+    timers.runAll();
+    await vi.waitFor(() => expect(parts.revision.value).toBe("2"));
+    expect(puts()).toEqual([{ revision: "1", body: "", formatting: "markdown", attachment_ids: ["file-1"], discard: false }]);
+    expect(saver.snapshot()).toBe(saver.state.saved);
+  });
+
+  it("does not save again when the restored files are unchanged", async () => {
+    const parts = makeForm({ body: "text" });
+    attach(parts.form, "file-1");
+    const { timers } = await bound(parts, { revision: "1", body: "text", formatting: "markdown", attachment_ids: ["file-1"] });
+    parts.form.dispatchEvent(new Event("attachmentschange"));
+    expect(timers.pending).toEqual([]);
+  });
+
+  it("warns before unload and in the status while a file is not uploaded", async () => {
+    const parts = makeForm();
+    const { saver } = await bound(parts, { revision: "1", body: "", formatting: "markdown" });
+    const input = document.createElement("input");
+    input.type = "file";
+    Object.defineProperty(input, "files", { value: [new File(["x"], "a.txt")] });
+    parts.form.append(input);
+    const event = { preventDefault: vi.fn() };
+    saver.onBeforeUnload(event);
+    expect(event.preventDefault).toHaveBeenCalled();
+    await saver.save(false);
+    expect(parts.status.textContent).toBe("Saved, except for files that are not uploaded.");
+  });
+
+  it("discards the files too, even if an upload finishes meanwhile", async () => {
+    const parts = makeForm({ body: "text" });
+    const { saver, puts } = await bound(parts, { revision: "1", body: "text", formatting: "markdown" });
+    const discarded = vi.fn();
+    parts.form.addEventListener("draftdiscarded", discarded);
+    const saving = saver.save(true);
+    attach(parts.form, "late-file");
+    await saving;
+    expect(puts()[0].attachment_ids).toEqual([]);
+    expect(discarded).toHaveBeenCalled();
+    expect(parts.field.value).toBe("");
   });
 });

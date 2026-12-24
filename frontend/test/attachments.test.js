@@ -10,18 +10,20 @@ class FakeDataTransfer {
   }
 }
 
-function setup() {
+// Uploads stay busy unless a test finishes them.
+function setup({ saved = "", fetchImpl = () => new Promise(() => {}) } = {}) {
   document.body.innerHTML = `
     <button class="reply-sticky-bar"></button>
     <section class="reply-card">
-      <form class="reply-form">
+      <form class="reply-form" data-draft-url="/threads/t1/draft">
         <textarea name="body_text" required>Hello</textarea>
         <div data-attachment-field>
           <span data-attachment-status></span>
           <input type="file" name="attachment" multiple data-max-bytes="100">
-          <ul data-attachment-list hidden></ul>
-          <template><li><span class="attachment-thumb"></span><span class="attachment-name"></span><span class="attachment-sub"></span><button type="button"></button></li></template>
+          <ul data-attachment-list hidden>${saved}</ul>
+          <template><li><span class="attachment-thumb"></span><a class="attachment-name"></a><span class="attachment-sub"></span><button type="button"></button></li></template>
         </div>
+        <button type="button" data-save-draft>Save draft</button>
         <button type="submit">Send</button>
       </form>
     </section>`;
@@ -29,7 +31,7 @@ function setup() {
   const input = form.querySelector("input[type=file]");
   Object.defineProperty(input, "files", { value: [], writable: true });
   setupReplySheet();
-  setupReplyAttachments();
+  setupReplyAttachments(document, fetchImpl);
   const submitted = vi.fn((event) => event.preventDefault());
   form.addEventListener("submit", submitted);
   return {
@@ -77,6 +79,9 @@ function pressSend(form) {
 }
 
 describe("reply attachments", () => {
+  const uploaded = (form) => new FormData(form).getAll("draft_attachment");
+  const respond = (id, ok = true) => Promise.resolve({ ok, json: () => Promise.resolve({ id }) });
+
   beforeEach(() => {
     vi.stubGlobal("DataTransfer", FakeDataTransfer);
   });
@@ -159,7 +164,7 @@ describe("reply attachments", () => {
     const { input, list } = setup();
     pick(input, file("offer.docx"), file("README"));
     const labels = Array.from(list.querySelectorAll(".attachment-sub"), (el) => el.textContent);
-    expect(labels).toEqual(["DOCX file · 10 B", "File · 10 B"]);
+    expect(labels).toEqual(["DOCX file · Uploading…", "File · Uploading…"]);
     expect([1024, 482113, 1.5 * 1024 * 1024, 20 * 1024 * 1024].map(formatSize)).toEqual(["1 KB", "471 KB", "1.5 MB", "20 MB"]);
   });
 
@@ -187,11 +192,12 @@ describe("reply attachments", () => {
     expect(drag("drop", form, [], { types: ["text/plain"] }).defaultPrevented).toBe(false);
   });
 
-  it("skips dropped folders and says so", () => {
-    const { form, input, status } = setup();
+  it("skips dropped folders and says so", async () => {
+    const { form, input, status } = setup({ fetchImpl: () => respond("id-1") });
     const folder = file("Contracts");
     drag("drop", form, [folder, file("one.txt")], { folders: [folder] });
     expect(names(input)).toEqual(["one.txt"]);
+    await vi.waitFor(() => expect(uploaded(form)).toEqual(["id-1"]));
     expect(status.textContent).toContain("Folders can’t be attached");
   });
 
@@ -222,5 +228,101 @@ describe("reply attachments", () => {
     expect(input.validationMessage).toBe("");
     pressSend(form);
     expect(submitted).toHaveBeenCalledTimes(1);
+  });
+
+  const savedCard = (id, name, size) =>
+    `<li data-size="${size}"><input type="checkbox" name="draft_attachment" value="${id}" checked><a class="attachment-name" href="/x">${name}</a><span class="attachment-sub">Text file</span><button type="button" aria-label="Remove ${name}"></button></li>`;
+
+  it("uploads added files and then submits their ids instead of the files", async () => {
+    const answers = [];
+    const fetchImpl = vi.fn(() => new Promise((resolve) => answers.push(resolve)));
+    const { form, input, list, status } = setup({ fetchImpl });
+    pick(input, file("one.txt"), file("two.txt"));
+    expect(fetchImpl.mock.calls.map(([url, options]) => [url, options.method, options.body.get("attachment").name])).toEqual([
+      ["/threads/t1/draft/attachments", "POST", "one.txt"],
+      ["/threads/t1/draft/attachments", "POST", "two.txt"],
+    ]);
+    answers[1](respond("id-2"));
+    await vi.waitFor(() => expect(uploaded(form)).toEqual(["id-2"]));
+    expect(names(input)).toEqual(["one.txt"]);
+    answers[0](respond("id-1"));
+    // In the order of the list, not of the uploads.
+    await vi.waitFor(() => expect(uploaded(form)).toEqual(["id-1", "id-2"]));
+    expect(names(input)).toEqual([]);
+    expect(list.querySelector("a").getAttribute("href")).toBe("/threads/t1/draft/attachments/id-1");
+    expect(status.textContent).toBe("2 files, 20 B of 100 B");
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a file that could not be uploaded for the submit, and retries with Save draft", async () => {
+    const fetchImpl = vi.fn(() => respond("", false));
+    const { form, input, list, status } = setup({ fetchImpl });
+    pick(input, file("one.txt"));
+    await vi.waitFor(() => expect(status.textContent).toContain("Save the draft to try again"));
+    expect(names(input)).toEqual(["one.txt"]);
+    expect(list.textContent).toContain("Not saved in the draft");
+    expect(input.validationMessage).toBe("");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    fetchImpl.mockImplementation(() => respond("id-1"));
+    form.querySelector("[data-save-draft]").click();
+    await vi.waitFor(() => expect(uploaded(form)).toEqual(["id-1"]));
+    expect(names(input)).toEqual([]);
+  });
+
+  it("does not bring back a file that was removed during its upload", async () => {
+    let answer;
+    const { form, input, list } = setup({ fetchImpl: () => new Promise((resolve) => (answer = resolve)) });
+    pick(input, file("one.txt"));
+    remove(list, "one.txt");
+    answer(respond("id-1"));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(uploaded(form)).toEqual([]);
+    expect(list.children.length).toBe(0);
+  });
+
+  it("takes over the files of a restored draft", () => {
+    const fetchImpl = vi.fn(() => new Promise(() => {}));
+    const { form, input, list, status } = setup({ fetchImpl, saved: savedCard("id-1", "old.txt", 60) + savedCard("id-2", "other.txt", 5) });
+    expect(list.hidden).toBe(false);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(status.textContent).toBe("2 files, 65 B of 100 B");
+
+    // They count towards the limit; nothing is uploaded while it is exceeded.
+    pick(input, file("new.txt", 50));
+    expect(input.validationMessage).toContain("the limit is 100 B");
+    expect(fetchImpl).not.toHaveBeenCalled();
+    remove(list, "old.txt");
+    expect(uploaded(form)).toEqual(["id-2"]);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    // A selection that the browser restores is added to them.
+    window.dispatchEvent(new Event("pageshow"));
+    expect(list.children.length).toBe(2);
+  });
+
+  it("replaces an uploaded file that was edited on disk and picked again", async () => {
+    let id = 0;
+    const { form, input, list } = setup({ fetchImpl: () => respond(`id-${++id}`) });
+    const old = file("report.txt");
+    pick(input, old);
+    await vi.waitFor(() => expect(uploaded(form)).toEqual(["id-1"]));
+    old.slice = () => ({ arrayBuffer: () => Promise.reject(new Error("NotReadableError")) });
+    pick(input, file("report.txt", 20));
+    await vi.waitFor(() => expect(uploaded(form)).toEqual(["id-2"]));
+    expect(list.children.length).toBe(1);
+  });
+
+  it("keeps keyboard focus while uploads finish", async () => {
+    let answer;
+    const { form, input, list } = setup({ fetchImpl: () => new Promise((resolve) => (answer = resolve)) });
+    pick(input, file("one.txt"));
+    const button = list.querySelector("button");
+    button.focus();
+    const replaced = vi.spyOn(list, "replaceChildren");
+    answer(respond("id-1"));
+    await vi.waitFor(() => expect(uploaded(form)).toEqual(["id-1"]));
+    expect(replaced).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(button);
   });
 });

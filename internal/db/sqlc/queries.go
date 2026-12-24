@@ -529,7 +529,7 @@ func (q *Queries) ListThreads(ctx context.Context, f ListThreadsFilter) ([]Threa
 		       COALESCE(latest.direction, ''),
 		       COALESCE(stats.opened_at, t.last_message_at),
 		       COALESCE(stats.wait_since, t.last_message_at),
-		       COALESCE((SELECT NOT d.discarded AND d.body <> '' FROM reply_drafts d WHERE d.thread_id=t.id ORDER BY d.id DESC LIMIT 1), false)
+		       COALESCE((SELECT NOT d.discarded AND (d.body <> '' OR d.attachment_ids <> '{}') FROM reply_drafts d WHERE d.thread_id=t.id ORDER BY d.id DESC LIMIT 1), false)
 		FROM threads t
 		LEFT JOIN LATERAL (
 			SELECT COUNT(*)::int AS message_count,

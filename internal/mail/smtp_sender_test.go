@@ -171,21 +171,24 @@ func TestComposeReplySMTPSendAndIMAPSentAppend(t *testing.T) {
 		SentAt:        time.Now().UTC(),
 	})
 
+	stored := func(filename, content string) sqlc.Attachment {
+		t.Helper()
+		blob, err := attStore.Save(ctx, strings.NewReader(content))
+		if err != nil {
+			t.Fatalf("store %s: %v", filename, err)
+		}
+		return sqlc.Attachment{
+			ID: uuid.New(), Filename: filename, ContentType: "text/plain",
+			SizeBytes: blob.SizeBytes, SHA256Hex: blob.SHA256Hex, StorageRelPath: blob.StorageRelPath,
+		}
+	}
 	replyEmail, err := outboxWorker.ComposeAndQueueReply(ctx, mail.ComposeReplyParams{
 		ThreadID:     thread.ID,
 		SenderUserID: baseStore.defaultUser.ID,
 		Recipients:   []string{"colleague@client.com", "Boss@Client.com"},
 		BodyText:     "ignored",
 		Formatting:   `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"We have updated your invoice.","marks":[{"type":"strong"}]}]}]}`,
-		Attachments: []mail.OutgoingAttachmentInput{{
-			Filename:    "invoice.txt",
-			ContentType: "text/plain",
-			Data:        []byte("invoice #100"),
-		}, {
-			Filename:    "terms.txt",
-			ContentType: "text/plain",
-			Data:        []byte("payment terms"),
-		}},
+		Attachments:  []sqlc.Attachment{stored("invoice.txt", "invoice #100"), stored("terms.txt", "payment terms")},
 	})
 	if err != nil {
 		t.Fatalf("ComposeAndQueueReply: %v", err)

@@ -623,6 +623,15 @@ func TestDeepLinkReturnToAndExpiredEmailIframe(t *testing.T) {
 		t.Fatalf("expected redirect to /auth/login, got %d %s", rec1.Code, rec1.Header().Get("Location"))
 	}
 
+	// Requests of the page for its draft do not replace the page to return to.
+	for _, path := range []string{"/threads/abc-123/draft", "/threads/abc-123/draft/attachments/1"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		for _, c := range rec1.Result().Cookies() {
+			req.AddCookie(c)
+		}
+		handler.ServeHTTP(httptest.NewRecorder(), req)
+	}
+
 	reqLogin := httptest.NewRequest(http.MethodGet, "/auth/login", nil)
 	for _, c := range rec1.Result().Cookies() {
 		reqLogin.AddCookie(c)
