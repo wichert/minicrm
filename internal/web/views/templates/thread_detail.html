@@ -328,14 +328,36 @@
         <span class="attachment-status" id="reply-attachment-status" data-attachment-status role="status">Up to {{formatSize .MaxAttachmentBytes}} in total</span>
         <input id="reply-attachment" type="file" name="attachment" multiple aria-describedby="reply-attachment-status" data-max-bytes="{{.MaxAttachmentBytes}}">
       </div>
-      <ul class="attachment-grid" data-attachment-list aria-label="Files to send" hidden></ul>
+      <ul class="attachment-grid" data-attachment-list aria-label="Files to send"{{if not .DraftAttachments}} hidden{{end}}>
+        {{range .DraftAttachments}}
+        {{$url := printf "/threads/%s/draft/attachments/%s" $.Thread.ID .ID}}
+        <li class="attachment-card" data-size="{{.SizeBytes}}">
+          {{/* Without JavaScript this checkbox replaces the remove button. */}}
+          <input type="checkbox" name="draft_attachment" value="{{.ID}}" checked autocomplete="off" aria-label="Send {{.Filename}}">
+          {{if isImageAttachment .}}
+          <span class="attachment-thumb" aria-hidden="true"><img class="attachment-preview-img" src="{{$url}}" alt=""></span>
+          {{else}}
+          <span class="attachment-thumb attachment-thumb-doc" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>
+          </span>
+          {{end}}
+          <div class="attachment-meta">
+            <a class="attachment-name" href="{{$url}}" target="_blank" rel="noopener" title="{{.Filename}}">{{.Filename}}</a>
+            <span class="attachment-sub muted">{{attachmentKind .}} &middot; {{formatSize .SizeBytes}}</span>
+          </div>
+          <button type="button" class="btn-icon attachment-remove" title="Remove" aria-label="Remove {{.Filename}}">
+            <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </li>
+        {{end}}
+      </ul>
       <template>
         <li class="attachment-card">
           <span class="attachment-thumb attachment-thumb-doc" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>
           </span>
           <div class="attachment-meta">
-            <span class="attachment-name"></span>
+            <a class="attachment-name" target="_blank" rel="noopener"></a>
             <span class="attachment-sub muted"></span>
           </div>
           <button type="button" class="btn-icon attachment-remove" title="Remove">

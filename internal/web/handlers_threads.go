@@ -8,7 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"mime"
-	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
@@ -58,7 +57,9 @@ type HandlerStore interface {
 	ListCustomerHistory(ctx context.Context, accounts []string, email string, exclude uuid.UUID, limit int) ([]sqlc.Thread, error)
 	GetThreadByID(ctx context.Context, id uuid.UUID) (sqlc.Thread, error)
 	GetReplyDraft(ctx context.Context, threadID uuid.UUID) (sqlc.ReplyDraft, error)
-	SaveReplyDraft(ctx context.Context, threadID uuid.UUID, expected uuid.UUID, body, formatting, session string, discard bool, actor *uuid.UUID) (sqlc.ReplyDraft, error)
+	SaveReplyDraft(ctx context.Context, threadID uuid.UUID, expected uuid.UUID, body, formatting string, attachments []uuid.UUID, session string, discard bool, actor *uuid.UUID) (sqlc.ReplyDraft, error)
+	CreateDraftAttachment(ctx context.Context, thread sqlc.Thread, a sqlc.Attachment) (sqlc.Attachment, error)
+	ListDraftAttachments(ctx context.Context, threadID uuid.UUID, ids []uuid.UUID) ([]sqlc.Attachment, error)
 	ListEmailsByThread(ctx context.Context, threadID uuid.UUID) ([]sqlc.Email, error)
 	GetEmailByID(ctx context.Context, id uuid.UUID) (sqlc.Email, error)
 	ListUndeliveredByThread(ctx context.Context, threadID uuid.UUID) ([]sqlc.OutboxEmail, error)
@@ -1092,8 +1093,17 @@ func (s *Server) renderThreadDetail(w http.ResponseWriter, r *http.Request, user
 	// A rejected reply shows the text that was submitted. When the request could not be
 	// parsed there is no submitted text, so fall back to the saved draft.
 	_, replySubmitted := r.PostForm["body_text"]
-	if (len(replyErrors) == 0 || !replySubmitted) && !draft.Discarded {
-		replyDraft = draft.Body
+	attachmentIDs := parseAttachmentIDs(r.PostForm["draft_attachment"])
+	if len(replyErrors) == 0 || !replySubmitted {
+		attachmentIDs = draft.AttachmentIDs
+		if !draft.Discarded {
+			replyDraft = draft.Body
+		}
+	}
+	draftAttachments, err := s.store.ListDraftAttachments(ctx, thread.ID, attachmentIDs)
+	if err != nil {
+		s.renderError(w, r, http.StatusInternalServerError, "Thread unavailable", "We could not load the attachments of the reply draft.")
+		return
 	}
 	if status != http.StatusOK && len(replyErrors) > 0 && replySubmitted {
 		draft.Formatting = r.FormValue("body_formatting")
@@ -1144,6 +1154,7 @@ func (s *Server) renderThreadDetail(w http.ResponseWriter, r *http.Request, user
 		AccountFromAddress: s.accountFromAddress(thread.AccountID),
 		ReplyAllowed:       replyAllowed,
 		ReplyDraft:         replyDraft,
+		DraftAttachments:   draftAttachments,
 		MaxAttachmentBytes: maxReplyAttachmentBytes,
 		ReplyRecipients:    recipients,
 		DraftRevision:      draft.Revision.String(),
@@ -1376,41 +1387,6 @@ const (
 	replyUploadTimeout = 5 * time.Minute
 )
 
-// readReplyAttachments reads every file uploaded with a reply. Instead of skipping a file it
-// returns a message for the operator, so a reply is never sent without a selected attachment.
-func readReplyAttachments(r *http.Request) (attachments []mail.OutgoingAttachmentInput, problem string) {
-	if r.MultipartForm == nil {
-		return nil, ""
-	}
-	files := r.MultipartForm.File["attachment"]
-	uploaded := make([]mail.OutgoingAttachmentInput, 0, len(files))
-	for _, fh := range files {
-		if fh.Size == 0 {
-			return nil, fmt.Sprintf("The attachment %q is empty, so the reply was not sent. Select your attachments again without it.", fh.Filename)
-		}
-		data, err := readUploadedFile(fh)
-		if err != nil {
-			return nil, fmt.Sprintf("The attachment %q could not be read, so the reply was not sent. Select your attachments again.", fh.Filename)
-		}
-		uploaded = append(uploaded, mail.OutgoingAttachmentInput{
-			Filename:    fh.Filename,
-			ContentType: fh.Header.Get("Content-Type"),
-			Data:        data,
-		})
-	}
-	return uploaded, ""
-}
-
-// readUploadedFile reads a whole uploaded file; its size is bounded by the request limit.
-func readUploadedFile(fh *multipart.FileHeader) ([]byte, error) {
-	f, err := fh.Open()
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	return io.ReadAll(f)
-}
-
 // HandleReplyThread composes and queues an outbound reply via SMTP.
 func (s *Server) HandleReplyThread(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -1425,20 +1401,8 @@ func (s *Server) HandleReplyThread(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusNotFound, "Thread not found", "This conversation does not exist or you do not have access to its mail account.")
 		return
 	}
-	// Errors are ignored: a writer without deadline support simply keeps the server defaults.
-	rc := http.NewResponseController(w)
-	_ = rc.SetReadDeadline(time.Now().Add(replyUploadTimeout))
-	_ = rc.SetWriteDeadline(time.Now().Add(replyUploadTimeout + time.Minute))
-	r.Body = http.MaxBytesReader(w, r.Body, maxReplyRequestBytes)
-	// #nosec G120 -- request body is bounded via http.MaxBytesReader above
-	parseErr := r.ParseMultipartForm(16 << 20)
-	if errors.Is(parseErr, http.ErrNotMultipart) {
-		parseErr = nil
-	}
-	if r.MultipartForm != nil {
-		// net/http only cleans up the request it created, not the copies made by middleware.
-		defer func() { _ = r.MultipartForm.RemoveAll() }()
-	}
+	parseErr := parseUploadForm(w, r)
+	defer removeUploadTempFiles(r)
 	bodyText := strings.TrimSpace(r.FormValue("body_text"))
 
 	// Terminal threads cannot receive outbound mail: spam is a dead end, and a completed
@@ -1460,9 +1424,7 @@ func (s *Server) HandleReplyThread(w http.ResponseWriter, r *http.Request) {
 		slog.WarnContext(ctx, "reply_upload_rejected", slog.String("thread_id", thread.ID.String()), slog.String("error", parseErr.Error()))
 		s.audit.LogDataAccess(ctx, "thread", thread.ID.String())
 		status, message := http.StatusBadRequest, "The reply could not be read, so it was not sent. Please try again."
-		var tooLarge *http.MaxBytesError
-		// A body cut off inside a part header surfaces as a malformed header instead.
-		if errors.As(parseErr, &tooLarge) || r.ContentLength > maxReplyRequestBytes {
+		if uploadTooLarge(r, parseErr) {
 			status = http.StatusRequestEntityTooLarge
 			message = fmt.Sprintf("The attachments are too large, so the reply was not sent. They can be at most %s in total.", views.FormatFileSize(maxReplyAttachmentBytes))
 		}
@@ -1470,10 +1432,19 @@ func (s *Server) HandleReplyThread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	uploaded, problem := readReplyAttachments(r)
+	// Files sent along with the reply become draft attachments first, so that they are not
+	// lost when the reply is rejected.
+	uploaded, problem := s.saveUploadedFiles(r, thread)
+	for _, att := range uploaded {
+		r.PostForm.Add("draft_attachment", att.ID.String())
+	}
+	var attachments []sqlc.Attachment
+	if problem == "" {
+		attachments, problem = s.loadDraftAttachments(ctx, thread.ID, parseAttachmentIDs(r.PostForm["draft_attachment"]))
+	}
 	if problem != "" {
 		s.audit.LogDataAccess(ctx, "thread", thread.ID.String())
-		s.renderThreadDetail(w, r, user, thread, http.StatusUnprocessableEntity, nil, []string{problem}, bodyText)
+		s.renderThreadDetail(w, r, user, thread, http.StatusUnprocessableEntity, nil, []string{problem + " The reply was not sent."}, bodyText)
 		return
 	}
 
@@ -1491,7 +1462,7 @@ func (s *Server) HandleReplyThread(w http.ResponseWriter, r *http.Request) {
 		Recipients:    r.PostForm["recipient"],
 		BodyText:      bodyText,
 		Formatting:    r.FormValue("body_formatting"),
-		Attachments:   uploaded,
+		Attachments:   attachments,
 		DraftRevision: &revision,
 	}); err != nil {
 		s.audit.LogDataAccess(ctx, "thread", thread.ID.String())
@@ -1514,12 +1485,17 @@ func (s *Server) HandleViewAttachment(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = f.Close() }()
 
 	s.audit.LogDataAccess(ctx, "attachment", att.ID.String())
+	writeAttachmentInline(w, att, f)
+}
+
+// writeAttachmentInline sends safe file types for display in the browser and all others as a download.
+func writeAttachmentInline(w http.ResponseWriter, att sqlc.Attachment, content io.Reader) {
 	if safeContentType, _, viewable := views.ClassifyAttachment(att.ContentType, att.Filename); viewable {
 		SetAttachmentInlineHeaders(w, att.Filename, safeContentType)
 	} else {
 		SetAttachmentDownloadHeaders(w, att.Filename, att.ContentType)
 	}
-	_, _ = io.Copy(w, f)
+	_, _ = io.Copy(w, content)
 }
 
 // HandleRetryDelivery queues an undelivered reply for sending again.

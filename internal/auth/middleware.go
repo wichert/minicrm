@@ -342,7 +342,7 @@ func shouldSaveReturnTo(path string) bool {
 	if path == "" || path == "/" {
 		return false
 	}
-	if strings.HasPrefix(path, "/auth/") || strings.HasPrefix(path, "/emails/") || strings.HasPrefix(path, "/attachments/") || strings.HasPrefix(path, "/static/") {
+	if strings.HasPrefix(path, "/auth/") || strings.HasPrefix(path, "/emails/") || strings.HasPrefix(path, "/attachments/") || strings.HasPrefix(path, "/static/") || strings.Contains(path, "/draft") {
 		return false
 	}
 	return true

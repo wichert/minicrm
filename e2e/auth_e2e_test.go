@@ -4,6 +4,7 @@ package e2e_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -471,11 +472,19 @@ func (m *e2eMemStore) GetReplyDraft(_ context.Context, id uuid.UUID) (sqlc.Reply
 	return draft, nil
 }
 
-func (m *e2eMemStore) SaveReplyDraft(_ context.Context, id, revision uuid.UUID, body, formatting, session string, discard bool, _ *uuid.UUID) (sqlc.ReplyDraft, error) {
+func (m *e2eMemStore) CreateDraftAttachment(_ context.Context, _ sqlc.Thread, _ sqlc.Attachment) (sqlc.Attachment, error) {
+	return sqlc.Attachment{}, errors.New("not supported")
+}
+
+func (m *e2eMemStore) ListDraftAttachments(_ context.Context, _ uuid.UUID, _ []uuid.UUID) ([]sqlc.Attachment, error) {
+	return nil, nil
+}
+
+func (m *e2eMemStore) SaveReplyDraft(_ context.Context, id, revision uuid.UUID, body, formatting string, attachments []uuid.UUID, session string, discard bool, _ *uuid.UUID) (sqlc.ReplyDraft, error) {
 	if m.drafts[id].Revision != revision {
 		return sqlc.ReplyDraft{}, sqlc.ErrDraftConflict
 	}
-	draft := sqlc.ReplyDraft{ThreadID: id, AccountID: m.threads[id].AccountID, Revision: uuid.New(), Body: body, Formatting: formatting, SessionID: session, Discarded: discard, OccurredAt: time.Now()}
+	draft := sqlc.ReplyDraft{ThreadID: id, AccountID: m.threads[id].AccountID, Revision: uuid.New(), Body: body, Formatting: formatting, AttachmentIDs: attachments, SessionID: session, Discarded: discard, OccurredAt: time.Now()}
 	m.drafts[id] = draft
 	return draft, nil
 }

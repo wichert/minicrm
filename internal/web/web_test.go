@@ -52,6 +52,8 @@ type testWebStore struct {
 	jobs            []sqlc.IMAPJob
 	accountSettings map[string]sqlc.AccountSettings
 	drafts          map[uuid.UUID]sqlc.ReplyDraft
+	// draftFiles holds the draft attachments per thread.
+	draftFiles map[uuid.UUID][]sqlc.Attachment
 	// countThreadsErr, when set, makes CountThreadsByTab fail so tests can pin the
 	// handler's degraded-but-working behaviour on tab-count failures.
 	countThreadsErr error
@@ -85,6 +87,7 @@ func newTestWebStore() *testWebStore {
 		attachments:     make(map[uuid.UUID]sqlc.Attachment),
 		accountSettings: make(map[string]sqlc.AccountSettings),
 		drafts:          make(map[uuid.UUID]sqlc.ReplyDraft),
+		draftFiles:      make(map[uuid.UUID][]sqlc.Attachment),
 	}
 }
 
@@ -111,7 +114,7 @@ func (s *testWebStore) GetReplyDraft(_ context.Context, id uuid.UUID) (sqlc.Repl
 	return d, nil
 }
 
-func (s *testWebStore) SaveReplyDraft(_ context.Context, id, expected uuid.UUID, body, formatting, session string, discard bool, actor *uuid.UUID) (sqlc.ReplyDraft, error) {
+func (s *testWebStore) SaveReplyDraft(_ context.Context, id, expected uuid.UUID, body, formatting string, attachments []uuid.UUID, session string, discard bool, actor *uuid.UUID) (sqlc.ReplyDraft, error) {
 	old := s.drafts[id]
 	if old.Revision != expected {
 		return sqlc.ReplyDraft{}, sqlc.ErrDraftConflict
@@ -120,13 +123,32 @@ func (s *testWebStore) SaveReplyDraft(_ context.Context, id, expected uuid.UUID,
 	if discard {
 		body = ""
 		formatting = ""
+		attachments = nil
 	}
-	d := sqlc.ReplyDraft{ThreadID: id, AccountID: thread.AccountID, Revision: uuid.New(), Body: body, Formatting: formatting, SessionID: session, Discarded: discard, OccurredAt: time.Now().UTC()}
+	d := sqlc.ReplyDraft{ThreadID: id, AccountID: thread.AccountID, Revision: uuid.New(), Body: body, Formatting: formatting, AttachmentIDs: attachments, SessionID: session, Discarded: discard, OccurredAt: time.Now().UTC()}
 	s.drafts[id] = d
-	if discard && old.Revision != uuid.Nil && !old.Discarded && old.Body != "" {
+	if discard && old.Revision != uuid.Nil && !old.Discarded && (old.Body != "" || len(old.AttachmentIDs) > 0) {
 		s.threadEvents = append(s.threadEvents, sqlc.ThreadEvent{ThreadID: id, ActorUserID: actor, EventType: "draft_discarded"})
 	}
 	return d, nil
+}
+
+func (s *testWebStore) CreateDraftAttachment(_ context.Context, thread sqlc.Thread, a sqlc.Attachment) (sqlc.Attachment, error) {
+	a.ID = uuid.New()
+	s.draftFiles[thread.ID] = append(s.draftFiles[thread.ID], a)
+	return a, nil
+}
+
+func (s *testWebStore) ListDraftAttachments(_ context.Context, threadID uuid.UUID, ids []uuid.UUID) ([]sqlc.Attachment, error) {
+	var out []sqlc.Attachment
+	for _, id := range ids {
+		for _, a := range s.draftFiles[threadID] {
+			if a.ID == id {
+				out = append(out, a)
+			}
+		}
+	}
+	return out, nil
 }
 
 func (s *testWebStore) GetAccountSettings(_ context.Context, accountID string) (sqlc.AccountSettings, error) {
@@ -877,6 +899,13 @@ func buildAccountTestServer(t *testing.T) (*web.Server, *testWebStore, http.Hand
 		case strings.HasPrefix(r.URL.Path, "/threads/"):
 			rest := strings.TrimPrefix(r.URL.Path, "/threads/")
 			switch {
+			case strings.HasSuffix(rest, "/draft/attachments"):
+				srv.HandleUploadDraftAttachment(w, web.WithChiParam(r, "id", strings.TrimSuffix(rest, "/draft/attachments")))
+			case strings.Contains(rest, "/draft/attachments/"):
+				threadID, attachmentID, _ := strings.Cut(rest, "/draft/attachments/")
+				r = web.WithChiParam(r, "id", threadID)
+				chi.RouteContext(r.Context()).URLParams.Add("attachment", attachmentID)
+				srv.HandleViewDraftAttachment(w, r)
 			case strings.HasSuffix(rest, "/draft"):
 				srv.HandleDraft(w, web.WithChiParam(r, "id", strings.TrimSuffix(rest, "/draft")))
 			case strings.HasSuffix(rest, "/assign"):
@@ -1897,6 +1926,15 @@ func TestReplyAttachments(t *testing.T) {
 				}
 				if len(store.emails) != 0 || len(store.attachments) != 0 {
 					t.Errorf("rejected reply stored %d emails and %d attachments", len(store.emails), len(store.attachments))
+				}
+				// Files that were read stay in the form, ready for the next attempt.
+				for _, att := range store.draftFiles[threadID] {
+					if !strings.Contains(rec.Body.String(), `name="draft_attachment" value="`+att.ID.String()+`" checked`) {
+						t.Errorf("%s not kept in the form: %s", att.Filename, rec.Body.String())
+					}
+				}
+				if tc.wantStatus == http.StatusUnprocessableEntity && len(store.draftFiles[threadID]) != 1 {
+					t.Errorf("kept files %+v, want one", store.draftFiles[threadID])
 				}
 				return
 			}
@@ -3301,5 +3339,16 @@ func TestFormatDateOnlyUsesDisplayTimezone(t *testing.T) {
 	}
 	if got := views.FormatDateOnly(time.Time{}, "UTC"); got != "" {
 		t.Errorf("a zero time must render as an empty string, got %q", got)
+	}
+}
+
+func TestPagesUseVersionedAssets(t *testing.T) {
+	_, _, router, _, _ := buildAccountTestServer(t)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/threads", nil))
+	for _, name := range []string{"app.css", "htmx.min.js", "editor.js", "app.js"} {
+		if !regexp.MustCompile(`"/static/` + regexp.QuoteMeta(name) + `\?v=[0-9a-f]{16}"`).MatchString(rec.Body.String()) {
+			t.Errorf("%s has no version in its URL", name)
+		}
 	}
 }

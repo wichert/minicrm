@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/wichert/minicrm/internal/db/sqlc"
+	"github.com/wichert/minicrm/internal/web/static"
 )
 
 // AccountOption is a mail account selectable or displayable in the UI.
@@ -218,6 +219,8 @@ type ThreadDetailViewData struct {
 	AccountFromAddress string
 	ReplyAllowed       bool
 	ReplyDraft         string
+	// DraftAttachments are the files already stored with the shared draft.
+	DraftAttachments []sqlc.Attachment
 	// MaxAttachmentBytes is the limit for all attachments of one reply together.
 	MaxAttachmentBytes int64
 	ReplyRecipients    []ReplyRecipientView
@@ -814,6 +817,7 @@ func ResolveInlineCIDImages(sanitizedHTML string, atts []sqlc.Attachment) string
 }
 
 var templateFuncs = template.FuncMap{
+	"asset":             static.URL,
 	"statusLabel":       FormatStatus,
 	"statusBadgeClass":  statusBadgeClass,
 	"directionLabel":    directionLabel,

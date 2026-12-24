@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -90,7 +91,7 @@ func TestPostgresCompleteFromNewOrderingAndConcurrency(t *testing.T) {
 	if err := svc.Transition(ctx, id, sqlc.ThreadStatusSpam, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.SaveReplyDraft(ctx, id, uuid.Nil, "stale", "", "session", false, nil); !errors.Is(err, sqlc.ErrDraftConflict) {
+	if _, err := q.SaveReplyDraft(ctx, id, uuid.Nil, "stale", "", nil, "session", false, nil); !errors.Is(err, sqlc.ErrDraftConflict) {
 		t.Fatalf("stale revision accepted: %v", err)
 	}
 
@@ -102,7 +103,8 @@ func TestPostgresCompleteFromNewOrderingAndConcurrency(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE threads SET reopens_thread_id=$1 WHERE id=$2`, target, source); err != nil {
 		t.Fatal(err)
 	}
-	original, err := q.SaveReplyDraft(ctx, source, uuid.Nil, "draft to preserve", "", "session", false, nil)
+	files := addDraftFiles(t, q, source, "b.txt", "a.txt")
+	original, err := q.SaveReplyDraft(ctx, source, uuid.Nil, "draft to preserve", "", files, "session", false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,17 +118,55 @@ func TestPostgresCompleteFromNewOrderingAndConcurrency(t *testing.T) {
 	if draft.Body != original.Body || draft.Revision == original.Revision {
 		t.Fatalf("unexpected merged draft: %+v", draft)
 	}
+	merged, err := q.ListDraftAttachments(ctx, target, draft.AttachmentIDs)
+	if err != nil || len(merged) != 2 || merged[0].Filename != "b.txt" || merged[1].Filename != "a.txt" {
+		t.Fatalf("draft files not merged in order: %+v err=%v", merged, err)
+	}
+	if foreign, err := q.ListDraftAttachments(ctx, newThread(), draft.AttachmentIDs); err != nil || len(foreign) != 0 {
+		t.Fatalf("files listed for another thread: %+v err=%v", foreign, err)
+	}
 	var count int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM reply_drafts WHERE thread_id=$1 AND revision=$2`, target, original.Revision).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("source history missing: count=%d err=%v", count, err)
 	}
 
-	// Distinct active drafts must never overwrite one another during merge.
-	target, source = newThread(), newThread()
-	if _, err := q.SaveReplyDraft(ctx, target, uuid.Nil, "target draft", "", "session", false, nil); err != nil {
+	// A draft with only files shows in the inbox and is reported when it is discarded.
+	id = newThread()
+	filesOnly, err := q.SaveReplyDraft(ctx, id, uuid.Nil, "", "", addDraftFiles(t, q, id, "c.txt"), "session", false, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.SaveReplyDraft(ctx, source, uuid.Nil, "source draft", "", "session", false, nil); err != nil {
+	hasDraft := func() bool {
+		t.Helper()
+		threads, err := q.ListThreads(ctx, sqlc.ListThreadsFilter{AllowedAccounts: []string{"support"}, Limit: 100})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, thread := range threads {
+			if thread.ID == id {
+				return thread.HasDraft
+			}
+		}
+		t.Fatal("thread not listed")
+		return false
+	}
+	if !hasDraft() {
+		t.Fatal("draft with only files not shown in the inbox")
+	}
+	discarded, err := q.SaveReplyDraft(ctx, id, filesOnly.Revision, "", "", filesOnly.AttachmentIDs, "session", true, nil)
+	if err != nil || len(discarded.AttachmentIDs) != 0 || hasDraft() {
+		t.Fatalf("files kept after discard: %+v err=%v", discarded, err)
+	}
+	if events, err = q.ListThreadEvents(ctx, id); err != nil || len(events) != 1 || events[0].EventType != "draft_discarded" {
+		t.Fatalf("discard not recorded: %+v err=%v", events, err)
+	}
+
+	// Distinct active drafts must never overwrite one another during merge.
+	target, source = newThread(), newThread()
+	if _, err := q.SaveReplyDraft(ctx, target, uuid.Nil, "target draft", "", nil, "session", false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.SaveReplyDraft(ctx, source, uuid.Nil, "source draft", "", nil, "session", false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE threads SET status='completed' WHERE id=$1`, target); err != nil {
@@ -300,4 +340,22 @@ func TestPostgresNeedsAttentionAndTabCounts(t *testing.T) {
 	if counts.NeedsAttention != 2 || counts.New != 2 || counts.Mine != 2 || counts.InProgress != 1 || counts.Completed != 1 || counts.Spam != 0 || counts.All != 4 {
 		t.Fatalf("unexpected tab counts: %+v", counts)
 	}
+}
+
+// addDraftFiles stores draft attachments for the thread and returns their IDs.
+func addDraftFiles(t *testing.T, q *sqlc.Queries, threadID uuid.UUID, names ...string) []uuid.UUID {
+	t.Helper()
+	thread, err := q.GetThreadByID(context.Background(), threadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []uuid.UUID
+	for _, name := range names {
+		att, err := q.CreateDraftAttachment(context.Background(), thread, sqlc.Attachment{Filename: name, ContentType: "text/plain", SizeBytes: 1, SHA256Hex: strings.Repeat("a", 64), StorageRelPath: "aa/aa/a"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, att.ID)
+	}
+	return ids
 }

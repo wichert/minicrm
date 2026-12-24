@@ -2088,7 +2088,8 @@ html.js .attachment-picker:hover {
   height: 100%;
 }
 
-.attachment-field .attachment-name:hover {
+/* A file that is not uploaded yet has no link. */
+.attachment-name:not([href]):hover {
   color: inherit;
   text-decoration: none;
 }
@@ -2098,6 +2099,11 @@ html.js .attachment-picker:hover {
   padding: 0;
   background: none;
   cursor: pointer;
+}
+
+html:not(.js) .attachment-remove,
+html.js .attachment-field .attachment-card input {
+  display: none;
 }
 
 .attachment-remove:hover {
