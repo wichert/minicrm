@@ -124,7 +124,7 @@ Because `dev-oidc` implements the real protocol rather than bypassing authentica
 2. **Discovery (`GET /.well-known/openid-configuration`)**:
    - Returns the standard OIDC metadata JSON pointing to `{issuer}/authorize`, `{issuer}/token`, and `{issuer}/jwks`. Advertises `token_endpoint_auth_methods_supported: ["none"]` when no client secret is configured (public client), otherwise `["client_secret_basic", "client_secret_post"]`.
 3. **Zero-Click Authorization (`GET /authorize`)**:
-   - Validates `client_id` (if `-client-id` is configured), `redirect_uri`, and `code_challenge_method=S256`.
+   - Validates `client_id` (if `-client-id` is configured) and `code_challenge_method=S256`, and requires `redirect_uri` to exactly match a URL registered with `-redirect-urls`. Other values are rejected with `400` instead of redirecting, so the server is not an open redirector.
    - Generates a single-use cryptographic authorization code bound to `{clientID, redirectURI, nonce, codeChallenge}` (5-minute TTL) and immediately responds with `302 Found` redirecting back to `redirect_uri?code=<code>&state=<state>`.
 4. **PKCE Verification & ID Token Issuance (`POST /token`)**:
    - Consumes the single-use authorization code, verifies `client_secret` (if configured), and validates the PKCE `code_verifier` (`base64RawURL(sha256(code_verifier)) == code_challenge`). When no client secret is configured the endpoint emulates a public client and rejects requests that send client credentials (`Authorization` header or `client_secret` parameter) with `invalid_client`.
@@ -140,6 +140,7 @@ Because `dev-oidc` implements the real protocol rather than bypassing authentica
 | `-issuer` | `DEV_OIDC_ISSUER_URL` | `http://<addr>` | Public issuer URL placed in discovery metadata and the `iss` JWT claim. |
 | `-client-id` | `DEV_OIDC_CLIENT_ID` | *(empty — accepts any)* | Optional expected OAuth2 `client_id`. |
 | `-client-secret` | `DEV_OIDC_CLIENT_SECRET` | *(empty — public client)* | Optional expected OAuth2 `client_secret`. Leave empty for a public client: discovery then advertises auth method `none` and `/token` rejects any client credentials. |
+| `-redirect-urls` | `DEV_OIDC_REDIRECT_URLS` | `http://localhost:8080/auth/callback,http://127.0.0.1:8080/auth/callback` | Comma-separated callback URLs `/authorize` may redirect to (exact match). Must include `MINICRM_OIDC_REDIRECT_URL`. |
 | `-sub` | `DEV_OIDC_SUB` | `dev-admin-sub` | Fixed `sub` claim returned in the signed ID Token. |
 | `-email` | `DEV_OIDC_EMAIL` | `admin@example.com` | Fixed `email` claim returned in the signed ID Token. |
 | `-name` | `DEV_OIDC_NAME` | `Dev Admin` | Fixed `name` claim returned in the signed ID Token. |

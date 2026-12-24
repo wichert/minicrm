@@ -174,6 +174,60 @@ func TestDevIDMPublicClientRejectsClientCredentials(t *testing.T) {
 	}
 }
 
+func TestDevIDMAuthorizeOnlyRedirectsToRegisteredURIs(t *testing.T) {
+	const callback = "http://localhost:8080/auth/callback"
+	for _, tc := range []struct {
+		name        string
+		registered  []string
+		redirectURI string
+		wantStatus  int
+	}{
+		{name: "registered", registered: []string{"http://127.0.0.1:8080/auth/callback", callback}, redirectURI: callback, wantStatus: http.StatusFound},
+		{name: "nothing registered", redirectURI: callback, wantStatus: http.StatusBadRequest},
+		{name: "other host", registered: []string{callback}, redirectURI: "https://evil.example/auth/callback", wantStatus: http.StatusBadRequest},
+		{name: "registered URL as userinfo", registered: []string{callback}, redirectURI: "http://localhost:8080@evil.example/auth/callback", wantStatus: http.StatusBadRequest},
+		{name: "registered URL as prefix", registered: []string{callback}, redirectURI: callback + ".evil.example", wantStatus: http.StatusBadRequest},
+		{name: "other path", registered: []string{callback}, redirectURI: "http://localhost:8080/elsewhere", wantStatus: http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			idm, err := devidm.NewServer(devidm.Config{ClientID: "minicrm-client", RedirectURIs: tc.registered})
+			if err != nil {
+				t.Fatalf("devidm.NewServer: %v", err)
+			}
+			query := url.Values{
+				"client_id":    {"minicrm-client"},
+				"redirect_uri": {tc.redirectURI},
+				"state":        {"https://evil.example/?a=b&c=d"},
+			}
+			rec := httptest.NewRecorder()
+			idm.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/authorize?"+query.Encode(), nil))
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d (body %q)", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			location := rec.Header().Get("Location")
+			if tc.wantStatus != http.StatusFound {
+				if location != "" {
+					t.Fatalf("rejected request must not redirect, got Location %q", location)
+				}
+				return
+			}
+			got, err := url.Parse(location)
+			if err != nil {
+				t.Fatalf("parse Location %q: %v", location, err)
+			}
+			params := got.Query()
+			got.RawQuery = ""
+			if got.String() != tc.redirectURI {
+				t.Fatalf("redirected to %q, want %q", got, tc.redirectURI)
+			}
+			if params.Get("code") == "" || params.Get("state") != query.Get("state") {
+				t.Fatalf("unexpected callback parameters: %v", params)
+			}
+		})
+	}
+}
+
 func TestDevIDMWithRealOIDCProviderAndPKCE(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
@@ -215,6 +269,7 @@ func testDevIDMWithRealOIDCProviderAndPKCE(t *testing.T, clientSecret string, cl
 	mux := http.NewServeMux()
 	appSrv = httptest.NewServer(sessions.LoadAndSave(mux))
 	defer appSrv.Close()
+	idm.SetRedirectURIs(appSrv.URL + "/auth/callback")
 
 	ctx := context.Background()
 	oidcProvider, err := auth.NewOIDCProvider(
