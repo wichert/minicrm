@@ -3,7 +3,7 @@
    Next to the list the reply is a bar below the messages, and on a phone it fills the
    screen. In between, the form is always there and there is nothing to open or close. */
 
-import { isPhone } from "./workspace.js";
+import { isPhone, sideBySide } from "./workspace.js";
 
 const dock = (root) => root.querySelector("[data-reply]");
 
@@ -56,6 +56,7 @@ function focusEditor(reply) {
    the reply instead of the thread. Only when route.js is there to handle Back. */
 let usesHistory = false;
 let hasEntry = false;
+let leaving = null; // While the browser goes back from that entry.
 
 const atEntry = () => Boolean(window.history.state?.reply);
 
@@ -70,8 +71,8 @@ function addEntry() {
 
 export function openReply({ focus = true } = {}) {
   const reply = dock(document);
-  if (!reply) {
-    return;
+  if (!reply || reply.closest("[aria-busy=true]")) {
+    return; // Another thread is on its way, and this reply would disappear with the old one.
   }
   setOpen(reply, true);
   addEntry();
@@ -93,7 +94,7 @@ function hideReply() {
 
 export function closeReply() {
   if (hasEntry && atEntry()) {
-    window.history.back(); // followReply() does the rest.
+    leaveReplyEntry(); // followReply() does the rest.
   } else {
     hideReply();
   }
@@ -109,6 +110,8 @@ export function followReply() {
     }
   } else if (open && hasEntry) {
     hideReply();
+  } else {
+    hasEntry = false;
   }
 }
 
@@ -119,15 +122,39 @@ export function restoreReplyEntry() {
   }
 }
 
-// Goes back to the entry of the thread after the reply was sent, and then runs done().
-export function leaveReplyEntry(done) {
-  if (!hasEntry || !atEntry() || dock(document)?.hasAttribute("data-reply-open")) {
-    return;
+/* Goes back from the entry of the reply to that of its thread. The browser does that later,
+   so this returns a promise, or null when there is nothing to leave. */
+export function leaveReplyEntry() {
+  if (!leaving && atEntry()) {
+    leaving = new Promise((resolve) => {
+      const done = () => {
+        leaving = null;
+        resolve();
+      };
+      window.addEventListener("popstate", done, { once: true });
+    });
+    window.history.back();
   }
-  hasEntry = false;
-  // The browser restores the scroll position that belongs to that entry.
-  window.addEventListener("popstate", () => window.requestAnimationFrame(done), { once: true });
-  window.history.back();
+  return leaving;
+}
+
+/* Turning a phone, or making the window wider or narrower, can lead to a layout where the
+   reply can be closed. Someone who is writing goes on in the open reply. */
+function followLayout(reply, signal) {
+  const change = () => {
+    if (!isPhone() && !sideBySide()) {
+      return;
+    }
+    const writing = reply.querySelector(".reply-card").contains(document.activeElement);
+    if (writing || reply.hasAttribute("data-reply-open")) {
+      openReply({ focus: !writing });
+    } else {
+      describe(reply);
+    }
+  };
+  ["(max-width: 768px)", "(min-width: 1280px)"].forEach((query) => {
+    window.matchMedia?.(query).addEventListener?.("change", change, { signal });
+  });
 }
 
 // The keyboard of a phone covers the page without making it smaller.
@@ -158,9 +185,13 @@ export function setupReply(root = document, signal) {
   reply.querySelector("[data-close-reply]").addEventListener("click", closeReply);
   // The server opens the reply when it could not be sent.
   setOpen(reply, reply.hasAttribute("data-reply-open"));
+  if (reply.hasAttribute("data-reply-open")) {
+    addEntry();
+  }
   signal?.addEventListener("abort", () => document.body.removeAttribute("data-reply-open"));
 
   fitAboveKeyboard(reply, signal);
+  followLayout(reply, signal);
 
   // Cmd/Ctrl+Enter sends from both the plain-text textarea and the rich-text
   // ProseMirror editor. Bound at form level because editor.js hides the textarea,

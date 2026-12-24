@@ -40,11 +40,13 @@ export const routeURL = ({ id, query }) => (id ? `/threads/${id}` : "/threads") 
 let current = { id: null, query: "" }; // What is on screen.
 let target = null; // Where a running go() leads to.
 let turn = 0; // Only the last of several quick requests may change the page.
+let openings = 0; // The same for requests that still wait for the browser to go back.
 let request = null;
 let submission = null; // A form that is being sent. Leaving the thread waits for the answer.
 let frozen = null; // The panel while its content must not change, and what had the focus.
 let flashShownAt = -Infinity;
 let listScroll = 0; // Of the page, while a thread covers the list.
+let moving = null; // The last movement of a thread over the list.
 
 const samePlace = (a, b) => a.id === b.id && a.query === b.query;
 
@@ -157,7 +159,9 @@ function thaw(mine) {
   }
 }
 
-export function showPanel({ panel, title, flash }, { sent = false } = {}) {
+const isShown = (element) => Boolean(element) && (element.checkVisibility?.({ visibilityProperty: true }) ?? true);
+
+export function showPanel({ panel, title, flash }, { sent = false, listTop = window.scrollY } = {}) {
   const old = threadPanel();
   const same = Boolean(panel.dataset.threadId) && old.dataset.threadId === panel.dataset.threadId;
   const findFocus = frozen?.findFocus || rememberFocus(old);
@@ -166,7 +170,7 @@ export function showPanel({ panel, title, flash }, { sent = false } = {}) {
   setBusy(false);
   const opening = workspace().dataset.view === "list";
   if (opening) {
-    listScroll = window.scrollY;
+    listScroll = listTop;
     clearSelection();
   }
   unmountPanel();
@@ -197,18 +201,26 @@ export function showPanel({ panel, title, flash }, { sent = false } = {}) {
     const showMessage = () =>
       Array.from(shown.querySelectorAll("details.message")).pop()?.scrollIntoView({ block: "nearest" });
     showMessage();
-    leaveReplyEntry(showMessage);
+    // The browser restores the scroll position that belongs to the entry of the thread.
+    leaveReplyEntry()?.then(() => window.requestAnimationFrame(showMessage));
   }
   if ((same && shown.contains(document.activeElement)) || isTypingOutside(shown)) {
     return; // The part with the focus did not change.
   }
   // Next to the list only the messages scroll, and the keys for that work where the focus is.
   const messages = sideBySide() && shown.querySelector("[data-thread-scroll]");
-  const heading = findFocus(shown) || messages || shown.querySelector("[data-thread-heading], h1");
-  if (heading?.tagName === "H1") {
-    heading.tabIndex = -1;
+  // An open reply can cover the rest of the thread.
+  const place = [
+    findFocus(shown),
+    shown.querySelector("[data-reply-open] .form-errors"),
+    messages,
+    shown.querySelector("[data-thread-heading], h1"),
+    shown.querySelector("[data-reply-open] [data-close-reply]"),
+  ].find(isShown);
+  if (place?.matches("h1, .form-errors")) {
+    place.tabIndex = -1;
   }
-  heading?.focus({ preventScroll: true });
+  place?.focus({ preventScroll: true });
 }
 
 function showList() {
@@ -304,15 +316,21 @@ async function animate(motion, change) {
   const page = document.documentElement;
   page.dataset.motion = motion;
   const transition = document.startViewTransition(change);
+  moving = transition;
   transition.ready.catch(() => {}); // Skipped, for example because the tab is hidden.
-  transition.finished.finally(() => delete page.dataset.motion).catch(() => {});
+  const clean = () => {
+    if (moving === transition) {
+      delete page.dataset.motion; // Otherwise it belongs to a movement that started later.
+    }
+  };
+  transition.finished.then(clean, clean);
   await transition.updateCallbackDone;
 }
 
 /* Shows the thread or the list that `next` stands for. commit() updates the browser's
    history, once it is certain that the page changes. Without it, the browser already did.
    Resolves to false when the page did not change. */
-async function go(next, commit = () => {}, { still = false } = {}) {
+async function go(next, commit = () => {}, { still = false, listTop } = {}) {
   cancel();
   const mine = turn;
   let page = null;
@@ -376,7 +394,7 @@ async function go(next, commit = () => {}, { still = false } = {}) {
       target = null;
       current = next;
       if (page) {
-        showPanel(page);
+        showPanel(page, { listTop });
       } else {
         showList();
       }
@@ -396,8 +414,17 @@ async function go(next, commit = () => {}, { still = false } = {}) {
   }
 }
 
-export function openThread(href) {
+export async function openThread(href) {
   const next = parseRoute(new URL(href, window.location.href));
+  const asked = ++openings;
+  // The entry of the open reply would otherwise stay behind, with the thread before this one.
+  const leaving = leaveReplyEntry();
+  if (leaving) {
+    await leaving;
+    if (asked !== openings) {
+      return false;
+    }
+  }
   return go(next, () => {
     // After Back was pressed the address is already that of the list, also when the thread
     // is still there because its draft is being saved.
@@ -409,10 +436,17 @@ export function openThread(href) {
   });
 }
 
-export function closeThread() {
-  const { openedFromList, reply } = window.history.state || {};
-  if (openedFromList) {
-    window.history.go(reply ? -2 : -1); // onPopState does the rest.
+export async function closeThread() {
+  const asked = ++openings;
+  const leaving = leaveReplyEntry();
+  if (leaving) {
+    await leaving;
+    if (asked !== openings) {
+      return;
+    }
+  }
+  if (window.history.state?.openedFromList) {
+    window.history.back(); // onPopState does the rest.
     return;
   }
   const next = { id: null, query: current.query };
@@ -514,20 +548,24 @@ function onPopState(event) {
   // Whatever a dialog asked was about the page that is going away. On a phone it covers the
   // page, so there Back only closes the dialog.
   if (dismissDialogs() && isPhone()) {
-    restoreAddress();
+    if (!current.id && !samePlace(parseRoute(window.location), current)) {
+      window.history.pushState(null, "", routeURL(current)); // Keeps the list before this one.
+    } else {
+      restoreAddress();
+    }
     restoreReplyEntry();
     return;
   }
   const next = parseRoute(window.location);
+  if (current.id && (!next.id || next.id === current.id) && next.query !== current.query) {
+    // Back to the list or from the reply, with the filters that were chosen in the meantime.
+    next.query = current.query;
+    window.history.replaceState(window.history.state, "", routeURL(next));
+  }
   if (samePlace(next, current)) {
     cancel(); // Back again before anything happened, or only the #fragment changed.
     followReply();
     return;
-  }
-  if (current.id && !next.id) {
-    // Back to the list, with the filters that were chosen while the thread was open.
-    next.query = current.query;
-    window.history.replaceState(window.history.state, "", routeURL(next));
   }
   if (!next.id && !current.id) {
     cancel();
@@ -535,8 +573,15 @@ function onPopState(event) {
     loadList(next.query);
     return;
   }
-  // Safari already moved the page along with the finger.
-  go(next, undefined, { still: event.hasUAVisualTransition });
+  const commit = () => {
+    if (window.history.state?.reply) {
+      // The entry of a reply, but the thread opens without it.
+      window.history.replaceState({ ...window.history.state, reply: false }, "");
+    }
+  };
+  // Safari already moved the page along with the finger. The browser is about to scroll to
+  // where the thread was, so this is the last moment that tells where the list is.
+  go(next, commit, { still: event.hasUAVisualTransition, listTop: window.scrollY });
 }
 
 // The filters that the list on screen was made with.

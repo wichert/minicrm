@@ -22,10 +22,16 @@ export function enterSelectionMode() {
   resultsContainer()?.setAttribute("data-selection-mode", "true");
 }
 
-// For the bar that a phone shows while threads are being selected.
+/* For the bar that a phone shows while threads are being selected. It takes the place of the
+   header, or of the search field, so the focus goes along. */
+export function startSelecting() {
+  enterSelectionMode();
+  document.querySelector("[data-stop-selecting]")?.focus();
+}
+
 export function stopSelecting() {
   clearSelection();
-  document.querySelector("[data-open-menu]")?.focus();
+  document.querySelector(document.body.hasAttribute("data-searching") ? "[data-close-search]" : "[data-open-menu]")?.focus();
 }
 
 export function toggleAllRows() {
@@ -184,6 +190,7 @@ export function setupBulkForm(root) {
 // suppressed once.
 export function setupLongPress() {
   let suppressNextRowClick = false;
+  let expiry = null;
   let timer = null;
   let pressRow = null;
   let startX = 0;
@@ -201,7 +208,21 @@ export function setupLongPress() {
       event.preventDefault();
     }
   });
+  // iOS long-press often opens the text-selection callout instead of delivering a click, so
+  // the next tap must not be swallowed. The click that belongs to this press, when it
+  // comes, follows soon after the finger is lifted.
+  function lift() {
+    cancel();
+    if (suppressNextRowClick) {
+      clearTimeout(expiry);
+      expiry = setTimeout(() => {
+        suppressNextRowClick = false;
+      }, 600);
+    }
+  }
   document.addEventListener("pointerdown", (event) => {
+    clearTimeout(expiry);
+    suppressNextRowClick = false;
     if (event.pointerType === "mouse" || event.button !== 0) {
       return;
     }
@@ -227,12 +248,6 @@ export function setupLongPress() {
       }
       rerenderSelection();
       suppressNextRowClick = true;
-      // iOS long-press often opens the text-selection callout instead of
-      // delivering a click; expire the suppression so the NEXT tap isn't
-      // swallowed (the real click, when it comes, lands well within 600ms).
-      setTimeout(() => {
-        suppressNextRowClick = false;
-      }, 600);
       pressRow = null;
     }, 500);
   }, { passive: true });
@@ -243,8 +258,8 @@ export function setupLongPress() {
       cancel();
     }
   }, { passive: true });
-  document.addEventListener("pointercancel", cancel, { passive: true });
-  document.addEventListener("pointerup", cancel, { passive: true });
+  document.addEventListener("pointercancel", lift, { passive: true });
+  document.addEventListener("pointerup", lift, { passive: true });
   document.addEventListener("scroll", cancel, { passive: true, capture: true });
   document.addEventListener("click", (event) => {
     if (suppressNextRowClick && event.target.closest("tr.thread-row")) {

@@ -235,20 +235,18 @@ export function setupInboxAutoRefresh(onChange = () => {}) {
         event.preventDefault();
         return;
       }
-      // Capture the selection and selection mode before the region is replaced:
-      // htmx swaps the element's subtree wholesale, so this is the only chance.
-      pendingSelection = checkedThreadIDs();
-      selectionMode = region.getAttribute("data-selection-mode");
       newList = elt !== region || reason === "new";
       afterAction = reason === "refresh";
       tabHadFocus = Boolean(document.activeElement?.closest("#inbox-tabs"));
     });
-    // As late as possible, because the focus can move while the list loads.
+    // As late as possible: the focus and the selection can change while the list loads.
     document.body.addEventListener("htmx:beforeSwap", (event) => {
       const region = resultsContainer();
       if (event.detail.target !== region) {
         return;
       }
+      pendingSelection = checkedThreadIDs();
+      selectionMode = region.getAttribute("data-selection-mode");
       listHadFocus = region.contains(document.activeElement);
       focusedThread = threadOf(document.activeElement);
       lastOpen = threadOf(region.querySelector("[data-last-open]"));
@@ -292,7 +290,7 @@ export function setupInboxAutoRefresh(onChange = () => {}) {
     document.body.addEventListener("htmx:afterSettle", () => {
       if (tabHadFocus && document.activeElement === document.body) {
         tabHadFocus = false;
-        document.querySelector("#inbox-tabs > .tab[aria-current], #inbox-tabs [data-active-more] > summary")?.focus();
+        document.querySelector("#inbox-tabs .tabs-main > .tab[aria-current], #inbox-tabs [data-active-more] > summary")?.focus();
       }
     });
   }

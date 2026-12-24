@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { A, B, C, page, region } from "./helpers.js";
+import { clearSelection, setupBulkForm } from "../src/selection.js";
 import { pullTransform, setupInboxAutoRefresh, setupPullToRefresh } from "../src/inbox-refresh.js";
 
 /* The pull gesture must never move the navbar. These tests pin the two pieces
@@ -116,6 +117,32 @@ describe("after htmx replaced the list", () => {
     expect(document.activeElement).toBe(search);
   });
 
+  it("keeps the focus on the tabs, which are replaced as well", () => {
+    const markup = '<nav id="inbox-tabs"><div class="tabs-main"><a class="tab" href="/threads" aria-current="true">All</a></div></nav>';
+    document.querySelector("[data-list]").insertAdjacentHTML("beforebegin", markup);
+    const tabs = document.getElementById("inbox-tabs");
+    tabs.querySelector("a").focus();
+    swap([A, B], tabs.querySelector("a"));
+    tabs.outerHTML = tabs.outerHTML;
+    document.body.dispatchEvent(new CustomEvent("htmx:afterSettle"));
+    expect(document.activeElement.className).toBe("tab");
+  });
+
+  it("goes by the selection at the moment of the swap", () => {
+    const list = () => document.querySelector("[data-inbox-results]");
+    const check = (id) => document.querySelector(`[data-select-thread][value="${id}"]`);
+    document.querySelector("[data-list-scroll]").insertAdjacentHTML("afterend", '<form id="bulk-spam-form"><span data-selected-count></span></form>');
+    setupBulkForm();
+    const select = () => {
+      check(B).checked = true;
+      list().setAttribute("data-selection-mode", "true");
+    };
+    swap([A, B], undefined, select);
+    expect([check(B).checked, list().dataset.selectionMode]).toEqual([true, "true"]);
+    swap([A, B], document.querySelector(".filter-inline"), clearSelection);
+    expect([check(B).checked, list().dataset.selectionMode]).toEqual([false, undefined]);
+  });
+
   it("starts at the top of another list, and stays in place for a refresh", () => {
     const scroller = document.querySelector("[data-list-scroll]");
     scroller.scrollTop = 300;
@@ -137,6 +164,7 @@ describe("the bulk selection", () => {
     old.querySelector(`[value="${B}"]`).checked = true;
     const detail = { elt: document.body, target: old };
     document.body.dispatchEvent(new CustomEvent("htmx:beforeRequest", { cancelable: true, detail }));
+    document.body.dispatchEvent(new CustomEvent("htmx:beforeSwap", { detail }));
     old.outerHTML = region([B, C]);
     // htmx sends this from every new element, with the old one as detail.target.
     for (const element of [document.querySelector("[data-inbox-results]"), document.querySelector(".filter-inline")]) {

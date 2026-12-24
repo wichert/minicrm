@@ -59,6 +59,7 @@ export function createDraftAutoSaver({
   function conflict() {
     state.conflicted = true;
     status.textContent = CONFLICT;
+    status.dataset.conflict = ""; // A phone gives this long text a place of its own.
   }
 
   function save(discard) {

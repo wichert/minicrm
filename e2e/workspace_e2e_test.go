@@ -42,14 +42,17 @@ func TestEndToEndWorkspaceAssets(t *testing.T) {
 	}
 
 	page := get("/threads")
-	for _, name := range []string{"app.css", "threads.css", "htmx.min.js", "editor.js", "app.js"} {
+	for _, name := range []string{"early.js", "app.css", "threads.css", "phone.css", "htmx.min.js", "editor.js", "app.js"} {
 		if !strings.Contains(page, "/static/"+name) {
 			t.Errorf("the thread list does not load %s", name)
 		}
 		get("/static/" + name)
 	}
-	if !strings.Contains(get("/sw.js"), "/static/threads.css") {
-		t.Error("the service worker must cache threads.css with the rest of the shell")
+	worker := get("/sw.js")
+	for _, name := range []string{"early.js", "threads.css", "phone.css"} {
+		if !strings.Contains(worker, "/static/"+name) {
+			t.Errorf("the service worker must cache %s with the rest of the shell", name)
+		}
 	}
 	if css := get("/static/threads.css"); !strings.Contains(css, "@media (min-width: 1280px)") || !strings.Contains(css, "@media (max-width: 1279.98px)") {
 		t.Error("threads.css must define both layouts of the workspace")

@@ -61,7 +61,9 @@ export function setupDivider() {
     if (grip !== null) {
       grip = null;
       delete workspace().dataset.resizing;
-      choose(width);
+      if (width !== fit(wanted)) {
+        choose(width); // Not after a click, because more can be wanted than fits now.
+      }
     }
   };
   divider.addEventListener("pointerdown", (event) => {

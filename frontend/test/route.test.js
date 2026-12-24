@@ -487,12 +487,23 @@ describe("the reply on a phone", () => {
     window.history.go(steps);
     await settled();
   };
+  let layout; // The media query that matches.
+  let layoutChanged;
+  const turn = (query) => {
+    layout = query;
+    layoutChanged.dispatchEvent(new Event("change"));
+  };
 
   beforeEach(async () => {
-    vi.stubGlobal("matchMedia", (query) => ({ matches: query.includes("max-width: 768px") }));
+    layout = "max-width: 768px";
+    layoutChanged = new EventTarget();
+    vi.stubGlobal("matchMedia", (query) => ({
+      matches: query.includes(layout),
+      addEventListener: (...listener) => layoutChanged.addEventListener(...listener),
+    }));
     window.fetch = vi.fn((url, { method } = {}) =>
       method === "POST" || !url.endsWith("/x")
-        ? response(answer(A, parts))
+        ? response(answer(method === "POST" ? A : url.split("/")[2], parts))
         : Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ revision: "1", body: "", formatting: "", attachment_ids: [] }) })
     );
     await start("/threads");
@@ -521,6 +532,87 @@ describe("the reply on a phone", () => {
     document.querySelector(".reply-form").requestSubmit();
     await settled();
     expect([open(), view(), window.history.state.reply]).toEqual([false, "thread", undefined]);
+  });
+
+  it("leaves that entry when another thread opens", async () => {
+    const entries = window.history.length;
+    await press("[data-open-reply]");
+    route.openThread(`/threads/${B}`);
+    await route.openThread(`/threads/${C}`); // Goes back only once.
+    expect([openID(), at(), window.history.state.reply]).toEqual([C, `/threads/${C}`, undefined]);
+    await press("[data-open-reply]");
+    expect(window.history.length).toBe(entries + 1);
+    await press("[data-close-reply]");
+    expect([open(), openID()]).toEqual([false, C]);
+    await go(-1);
+    expect(view()).toBe("list");
+  });
+
+  it("closes together with the thread", async () => {
+    await press("[data-open-reply]");
+    route.closeThread();
+    await settled();
+    expect([view(), at()]).toEqual(["list", "/threads"]);
+  });
+
+  it("does not open while another thread is on its way", async () => {
+    const answers = [];
+    window.fetch = vi.fn(() => new Promise((resolve) => answers.push(resolve)));
+    route.openThread(`/threads/${B}`);
+    await settled();
+    await press("[data-open-reply]");
+    expect([open(), window.history.state.reply]).toEqual([false, undefined]);
+  });
+
+  it("gets its entry back when it could not be sent after Back", async () => {
+    await press("[data-open-reply]");
+    let answerNow;
+    window.fetch = vi.fn(() => new Promise((resolve) => (answerNow = resolve)));
+    document.querySelector("textarea").value = "Hello";
+    document.querySelector(".reply-form").requestSubmit();
+    await settled();
+    await go(-1);
+    const refused = { body: `<div class="form-errors">No</div>${parts.body}`, reply: "data-reply data-reply-open" };
+    answerNow({ ok: false, status: 422, text: () => Promise.resolve(answer(A, refused)) });
+    await settled();
+    expect([open(), window.history.state.reply, document.activeElement.className]).toEqual([true, true, "form-errors"]);
+    await go(-1);
+    expect([open(), view()]).toEqual([false, "thread"]);
+  });
+
+  it("stays open for someone who is writing while the phone is turned", async () => {
+    turn("none");
+    document.querySelector("textarea").value = "Hello";
+    turn("max-width: 768px");
+    expect([open(), document.querySelector("[data-reply-label]").textContent]).toEqual([false, "Continue draft: Hello"]);
+    turn("none");
+    document.querySelector("textarea").focus();
+    turn("max-width: 768px");
+    expect([open(), window.history.state.reply, document.activeElement.name]).toEqual([true, true, "body_text"]);
+  });
+
+  it("keeps the list before this one when Back closes a sheet", async () => {
+    await go(-1);
+    document.querySelector("[data-inbox-results]").setAttribute("hx-get", "/threads?status=new");
+    route.listChanged();
+    const dialog = document.getElementById("confirm-dialog");
+    dialog.showModal();
+    await go(-1);
+    expect([dialog.open, at()]).toEqual([false, "/threads?status=new"]);
+    await go(-1);
+    expect(at()).toBe("/threads");
+  });
+
+  it("finds the list where it was after Forward and Back", async () => {
+    await go(-1);
+    window.scrollY = 900;
+    window.addEventListener("popstate", () => (window.scrollY = 0)); // As the browser does it.
+    await go(1);
+    expect(view()).toBe("thread");
+    window.scrollTo.mockClear();
+    await go(-1);
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 900);
+    window.scrollY = 0;
   });
 
   it("fits above the keyboard", async () => {

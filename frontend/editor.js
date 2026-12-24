@@ -47,7 +47,14 @@ document.addEventListener("minicrm:mount", ({detail: {root, signal}}) => {
         button.setAttribute("aria-pressed", String(active));
       }
     }
+    // ProseMirror does not know scroll-padding, which keeps room for the buttons below the text.
+    const room = {top: 5, right: 5, left: 5, get bottom() {
+      const card = mount.closest(".reply-card");
+      return card && parseFloat(getComputedStyle(card).scrollPaddingBottom) || 5;
+    }};
     view = new EditorView(mount, {
+      scrollMargin: room,
+      scrollThreshold: room,
       state: EditorState.create({doc, plugins}),
       attributes: {role: "textbox", "aria-multiline": "true", "aria-label": "Message", class: "reply-editor"},
       dispatchTransaction(transaction) {

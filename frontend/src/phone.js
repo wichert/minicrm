@@ -3,7 +3,7 @@
    screens show, so there is nothing here that knows about threads or filters itself. */
 
 import { openMenu, openSelectMenu } from "./menu.js";
-import { currentBulkForm, enterSelectionMode, stopSelecting, toggleAllRows } from "./selection.js";
+import { currentBulkForm, startSelecting, stopSelecting, toggleAllRows } from "./selection.js";
 import { isPhone, threadPanel, workspace } from "./workspace.js";
 
 const filterForm = () => document.getElementById("inbox-filters");
@@ -95,6 +95,8 @@ function clearFilters() {
     select.selectedIndex = 0;
   });
   filterForm().requestSubmit();
+  // The button is in the line that disappears.
+  document.querySelector(document.body.hasAttribute("data-searching") ? "[data-close-search]" : "[data-open-filter]").focus();
 }
 
 // On a narrow phone the tabs scroll sideways, and a new list puts them back at the start.
@@ -110,7 +112,7 @@ function openAppMenu(anchor) {
     action: () => link.click(),
   }));
   if (currentBulkForm()) {
-    items.unshift({ label: "Select threads", action: enterSelectionMode });
+    items.unshift({ label: "Select threads", action: startSelecting });
   }
   items.push({ label: "Log out", action: () => press(navbar, "form button") });
   openMenu({ title: navbar.querySelector(".navbar-user-name").textContent, items, anchor });
@@ -121,6 +123,7 @@ function openThreadMenu(anchor) {
   const items = [];
   panel.querySelectorAll(".thread-actions form").forEach((form) => {
     const select = form.querySelector("select");
+    const before = select?.value;
     const button = form.querySelector("button[type=submit]");
     if (select) {
       items.push({
@@ -131,7 +134,11 @@ function openThreadMenu(anchor) {
             title: "Assign to",
             select,
             anchor,
-            choose: () => select.dispatchEvent(new Event("change", { bubbles: true })),
+            choose: () => {
+              if (select.value !== before) {
+                select.dispatchEvent(new Event("change", { bubbles: true }));
+              }
+            },
           }),
       });
     } else if (form.elements.status?.value !== "completed") {
@@ -168,7 +175,14 @@ function openBulkAssignMenu(anchor) {
     title: `Assign ${form.querySelector("[data-selected-count]").textContent} to`,
     select: form.querySelector("[data-bulk-assignee]"),
     anchor,
-    choose: () => press(form, "[data-bulk-action=assign]"),
+    choose: ({ value }) => {
+      // The list, with this form in it, can be replaced while the menu is open.
+      const live = currentBulkForm();
+      if (live) {
+        live.querySelector("[data-bulk-assignee]").value = value;
+        press(live, "[data-bulk-action=assign]");
+      }
+    },
   });
 }
 
@@ -206,6 +220,12 @@ export function setupPhone() {
     const selector = button && Object.keys(BUTTONS).find((candidate) => button.matches(candidate));
     if (selector) {
       BUTTONS[selector](button);
+    }
+  });
+  // Only phones have a layout for sheets.
+  window.matchMedia?.("(max-width: 768px)").addEventListener?.("change", (event) => {
+    if (!event.matches) {
+      document.querySelectorAll("dialog.sheet[open]").forEach((sheet) => sheet.close());
     }
   });
   window.addEventListener("scroll", sizeTitle, { passive: true });

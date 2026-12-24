@@ -20,7 +20,7 @@
 }
 
 .workspace-page {
-  --ws-inset: 16px;
+  --ws-inset: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
   background: var(--surface);
 }
 
@@ -226,8 +226,21 @@ html.js body[data-searching] [data-view="list"] .filter-inline {
   gap: 4px;
 }
 
+/* The header stays on top for the bar of the selection and the text while pulling. */
 html.js body[data-searching] > header {
-  z-index: 10;
+  pointer-events: none;
+}
+
+html.js body[data-searching] .app-bar {
+  visibility: hidden;
+}
+
+html.js body[data-searching] .pick-bar {
+  pointer-events: auto;
+}
+
+html.js body[data-searching]:has([data-selection-mode="true"]) [data-view="list"] .filter-inline {
+  display: none;
 }
 
 html.js .search-field input[type="search"] {
@@ -497,6 +510,11 @@ html.js .reply-open {
   flex: 1;
 }
 
+/* So that what gets the focus is not behind one of the two bars. */
+html:has(.workspace[data-view="thread"]) {
+  scroll-padding-block: calc(var(--bar) + 8px) calc(80px + var(--safe-bottom));
+}
+
 .thread-bar {
   min-height: var(--bar);
   padding: var(--safe-top) max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left));
@@ -655,7 +673,32 @@ html.js .messages > .section-heading .btn {
   margin-top: -2px;
 }
 
+.attachment-actions .btn-icon {
+  width: 44px;
+  height: 44px;
+}
+
+.delivery-notice .btn,
+.remote-image-notice .btn {
+  min-height: 44px;
+}
+
 /* ---------- Reply ---------- */
+
+.reply-recipients {
+  gap: 0;
+}
+
+.reply-recipients label {
+  align-items: center;
+  min-height: 44px;
+}
+
+.reply-recipients input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
 
 .reply-dock {
   background: var(--surface);
@@ -809,6 +852,18 @@ html.js [data-reply-open] [data-draft-status] {
   line-height: 1.25;
 }
 
+/* Too long for the bar, and it has to be read: it comes before the text. */
+html.js [data-reply-open] [data-draft-status][data-conflict] {
+  position: static;
+  order: -1;
+  flex: none;
+  height: auto;
+  min-height: 0;
+  margin-bottom: 8px;
+  color: var(--danger-strong);
+  font-weight: 600;
+}
+
 html.js [data-reply-open] .reply-footer .btn-primary {
   right: 12px;
   min-width: 76px;
@@ -885,6 +940,13 @@ html.js [data-reply-open] [data-discard-draft] {
 
 html.js [data-reply-open] [data-save-draft] {
   right: 96px;
+}
+
+/* There is no room for both. */
+@media (max-width: 349px) {
+  html.js [data-reply-open] .reply-form:has([data-save-draft]:not([hidden])) [data-editor-italic] {
+    display: none;
+  }
 }
 
 html.js [data-reply-open] .attachment-field {
@@ -1075,6 +1137,10 @@ html.js .workspace-page .flash {
   padding: 6px 4px 6px 16px;
   border-radius: var(--button-radius);
   font-size: 14.5px;
+}
+
+html.js .workspace-page:has(.bulk-actions[data-has-selection="true"]) .flash {
+  bottom: calc(84px + var(--safe-bottom));
 }
 
 html.js .workspace-page .flash-dismiss {

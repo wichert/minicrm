@@ -153,7 +153,7 @@ The tabs, the selects, the search form and **Load older** request the same fragm
 | Change a filter | push in the list, replace next to a thread |
 | Open the reply on a phone | push the same address, with `reply` in the state |
 
-So Back always closes the thread, and on a phone first the reply. Back also closes a sheet there, and nothing else. Threads are loaded one at a time; when several are asked for quickly, only the last one shows. `panel.js` sets up the scripts of a thread and removes their listeners when it makes way. Before that it saves the draft, and asks when that is impossible.
+So Back always closes the thread, and on a phone first the reply. Back also closes a sheet there and nothing else, as long as there is a page of MiniCRM to go back to: a sheet has no history entry of its own. Threads are loaded one at a time; when several are asked for quickly, only the last one shows. `panel.js` sets up the scripts of a thread and removes their listeners when it makes way. Before that it saves the draft, and asks when that is impossible.
 
 **Forms.** Mutating actions are ordinary `POST` forms that answer with a redirect and a notice, so they work without JavaScript, and CSRF protection and the `data-confirm` dialog apply to all of them. Those in the list (row menus, bulk actions) reload the page. `route.js` sends the ones in the open thread itself: `fetch` follows the redirect with the same headers and gets the panel fragment. Then:
 

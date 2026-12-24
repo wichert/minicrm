@@ -63,6 +63,9 @@ describe("the divider", () => {
   it("leaves room for the thread, and takes its own width back in a larger window", () => {
     start({ saved: "560", innerWidth: 1280 });
     expect([width(), divider().getAttribute("aria-valuemax")]).toEqual(["480px", "480"]);
+    pointer("pointerdown", 480); // A click without dragging.
+    pointer("pointerup", 480);
+    expect(window.localStorage.getItem("minicrm-list-width")).toBe("560");
     window.innerWidth = 1600;
     window.dispatchEvent(new Event("resize"));
     expect(width()).toBe("560px");

@@ -604,6 +604,15 @@ func TestThreadShowsAssigneeWithoutAccess(t *testing.T) {
 		return rec.Body.String()
 	}
 	wantAll(t, "former assignee", get(), `<option value="" selected disabled>Former Colleague (no access)</option>`)
+
+	elsewhere := sqlc.User{ID: uuid.New(), DisplayName: "Sales Colleague", IsActive: true, AllowedAccounts: []string{"sales"}}
+	store.users[elsewhere.ID] = elsewhere
+	thread.AssigneeID = &elsewhere.ID
+	page := get()
+	wantAll(t, "assignee of another account", page, `<option value="" selected disabled>Sales Colleague (no access)</option>`)
+	_, panel, _ := strings.Cut(page, `id="thread-panel"`)
+	wantNone(t, "assignee of another account", panel, `<option value="`+elsewhere.ID.String()+`"`)
+
 	thread.AssigneeID = &multiUser.ID
 	body := get()
 	wantNone(t, "own thread", body, "(no access)")
@@ -627,7 +636,7 @@ func TestPagesHavePhoneControls(t *testing.T) {
 	list := get("/threads")
 	wantAll(t, "list", list, `<nav class="navbar"`, "data-open-search", "data-open-filter", "data-open-menu", "data-stop-selecting",
 		"data-filter-sheet", "data-bulk-assign-menu", `<dialog id="menu-sheet"`, `media="(max-width: 768px)"`)
-	if strings.Index(list, "early.js") > strings.Index(list, "app.css") {
+	if early := strings.Index(list, "early.js"); early < 0 || early > strings.Index(list, "app.css") {
 		t.Fatal("early.js must run before the page is painted")
 	}
 	wantAll(t, "thread", get("/threads/"+threadID.String()), "data-open-thread-menu", "data-complete-thread", "data-open-reply", "data-close-reply")

@@ -51,7 +51,13 @@ function start(options) {
   showFilters();
 }
 
-window.matchMedia = (query) => ({ matches: query.includes("max-width: 768px") });
+let widthChanged;
+window.matchMedia = (query) => ({
+  matches: query.includes("max-width: 768px"),
+  addEventListener: (type, listener) => {
+    widthChanged = listener;
+  },
+});
 page();
 setupSheets();
 setupPhone();
@@ -100,6 +106,23 @@ describe("the menus", () => {
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
+  it("does nothing when the assignee stays the same", () => {
+    start({ open: A, parts: { head } });
+    const changed = vi.fn();
+    $("#assign select").addEventListener("change", changed);
+    $("[data-open-thread-menu]").click();
+    choose("Assign");
+    choose("Ann");
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it("closes when the window gets too wide for sheets", () => {
+    start();
+    $("[data-open-menu]").click();
+    widthChanged({ matches: false });
+    expect($("#menu-sheet").open).toBe(false);
+  });
+
   it("closes with a tap beside it, but not with one on it", () => {
     start();
     $("[data-open-menu]").click();
@@ -134,6 +157,7 @@ describe("the filters", () => {
     $("[data-clear-filters]").click();
     expect([$("[name=assignee]").value, $("[name=sort]").value]).toEqual(["", "newest"]);
     expect(submitted).toContain("inbox-filters");
+    expect(document.activeElement.hasAttribute("data-open-filter")).toBe(true);
   });
 
   it("only loads the list after Cancel when there was a search", () => {
@@ -154,6 +178,7 @@ describe("selecting", () => {
     $("[data-open-menu]").click();
     choose("Select threads");
     expect(selecting()).toBe(true);
+    expect(document.activeElement.hasAttribute("data-stop-selecting")).toBe(true);
     expect($("[data-bulk-assign-menu]").disabled).toBe(true);
     $("[data-pick-all]").click();
     expect([$("[data-pick-count]").textContent, $("[data-pick-all]").textContent]).toEqual(["3 selected", "Select none"]);
@@ -169,6 +194,19 @@ describe("selecting", () => {
     $("[data-select-thread]").click();
     $("[data-bulk-assign-menu]").click();
     expect($("#menu-sheet h2").textContent).toBe("Assign 1 selected to");
+    choose("Bob");
+    expect($("[data-bulk-assignee]").value).toBe("7");
+    expect(submitted).toEqual(["bulk-spam-form"]);
+  });
+
+  it("assigns with the form of a list that was replaced meanwhile", () => {
+    start();
+    $("[data-select-thread]").click();
+    $("[data-bulk-assign-menu]").click();
+    const old = $("[data-inbox-results]");
+    old.replaceWith(old.cloneNode(true));
+    $("[data-select-thread]").checked = true;
+    setupBulkForm();
     choose("Bob");
     expect($("[data-bulk-assignee]").value).toBe("7");
     expect(submitted).toEqual(["bulk-spam-form"]);
