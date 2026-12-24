@@ -1,6 +1,6 @@
 # Plan — One view for threads: list and thread side by side, with iPhone and Android looks
 
-**Status:** Proposal for review
+**Status:** Implemented on `feat/single-view`, one commit per step. [§13](#13-what-became-different) lists what became different.
 **Date:** 2026-12-24
 **Base:** `origin/main` (`bf833c8`, 1.7.0 plus fixes). Local `main` was five commits behind when this was written; the draft and attachment code changed in between.
 **Mockups:** [canvas](https://claude.ai/artifact/UggJ17ngMq2QV8tonAwKpq) — page *Wide*, row A; page *Phone*, rows "Reworked, on an Android phone" and "Reworked, on an iPhone".
@@ -332,3 +332,16 @@ PR 1 → 2 → 3 → 4 → 5, and 4 → 6 → 7. Each one can be released on its
 | **Two saves of the session at once** | Only write the queue when it changed |
 | **Reading a thread by accident** when moving on automatically adds a `thread` audit entry | Accepted: the thread really was shown |
 | **iOS behaviour that cannot be simulated** | Real device check before releasing PR 7 |
+
+---
+
+## 13. What became different
+
+- **Threads are loaded with `fetch` in `route.js`, not through htmx.** Opening, saving, history and focus depend on each other, and htmx offered no single place to keep them in order. htmx still loads the list.
+- **`/threads/{id}/list` and `split-pane.js` disappeared in steps 2 and 3**, because nothing used them any more.
+- **The list gives way.** Its width is 320 to 560px, but a thread always keeps 800px, so in a narrower window the list can get smaller than the operator chose.
+- **On a phone, the open reply has a history entry too.** Back then closes the reply before the thread. Back also closes a menu or sheet first.
+- **Phone menus and sheets are modal `<dialog>` elements.** The browser keeps the focus inside and the page behind them inert, so there is no code for that.
+- **Phones do not offer the switch between plain and formatted text**, which did not fit next to the other tools.
+- **In Safari the filter sheet floats** above the toolbar, instead of touching the bottom edge. Safari gives the area behind its toolbar one color, and that did not match the sheet. In the installed app the sheet touches the edge, as in the mockup.
+- **One fix came out of the simulator:** after every tap, pull-to-refresh moved the list for a moment, so that a tap on a button at the bottom went to the thread behind it.
