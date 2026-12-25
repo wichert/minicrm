@@ -14,7 +14,7 @@
    does not see the keys: that is a limit of the sandboxed frame. */
 
 import { closeReply, openReply, replyIsOpen } from "./reply.js";
-import { isTyping, rowLink, threadPanel, threadRows, workspace } from "./workspace.js";
+import { isTyping, rowLink, sideBySide, threadPanel, threadRows, workspace } from "./workspace.js";
 
 const focusedRow = () => document.activeElement?.closest("[data-thread-row]");
 
@@ -111,12 +111,25 @@ function inList(event) {
   }
 }
 
+const SCROLL_KEYS = ["PageDown", "PageUp", "Home", "End", "ArrowDown", "ArrowUp", " "];
+
+// Side by side the page itself does not scroll. After a page load nothing has the focus, so
+// the part that is in use gets it, and the browser scrolls that with the same key press.
+function focusScroller(event) {
+  if (document.activeElement !== document.body || !SCROLL_KEYS.includes(event.key) || !sideBySide()) {
+    return;
+  }
+  const part = workspace().dataset.view === "thread" ? "[data-thread-scroll]" : "[data-list-scroll]";
+  document.querySelector(part)?.focus({ preventScroll: true });
+}
+
 const KEYS = ["j", "k", "r", "c", "s", "x", "o", "Enter", "Escape", "/"];
 
 export function setupKeyboardNav() {
   if (!workspace()) {
     return;
   }
+  document.addEventListener("keydown", focusScroller);
   document.addEventListener("keydown", (event) => {
     const { key, target } = event;
     // The editor claims Escape, but does nothing with it.

@@ -36,8 +36,8 @@ document.addEventListener("DOMContentLoaded", () => {
   setupRowLinks();
   setupRowMenus();
   mountPanel();
-  const refresh = setupInboxAutoRefresh(() => {
-    listChanged();
+  const refresh = setupInboxAutoRefresh((options) => {
+    listChanged(options);
     showFilters();
   });
   setupPullToRefresh({

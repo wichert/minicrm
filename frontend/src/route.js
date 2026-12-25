@@ -377,11 +377,8 @@ async function go(next, commit = () => {}, { still = false, listTop } = {}) {
     if (mine !== turn) {
       return false;
     }
-    if (current.query !== query) {
-      next.query = current.query; // Filters that were chosen in the meantime.
-    }
     const saved = draftWasSaved();
-    const queryChanged = next.query !== current.query;
+    let queryChanged = false;
     const opening = !current.id && next.id;
     const closing = current.id && !next.id;
     let changed = false;
@@ -390,6 +387,10 @@ async function go(next, commit = () => {}, { still = false, listTop } = {}) {
         return;
       }
       changed = true;
+      if (current.query !== query) {
+        next.query = current.query; // Filters that were chosen in the meantime.
+      }
+      queryChanged = next.query !== current.query;
       commit();
       target = null;
       current = next;
@@ -587,12 +588,19 @@ function onPopState(event) {
 // The filters that the list on screen was made with.
 const shownQuery = () => listQuery(new URL(resultsContainer().getAttribute("hx-get"), window.location.href).search);
 
-// Called after every change of the list. New filters belong in the address bar.
-export function listChanged() {
+// Called after every change of the list, and when a new list could not be loaded. The
+// filters of the list on screen belong in the address bar.
+export function listChanged({ failed = false } = {}) {
   const query = shownQuery();
+  if (failed) {
+    // Choosing the same filter again would otherwise do nothing. A search can be sent again.
+    setFilterFields(query, { search: query !== current.query });
+  }
   if (query !== current.query) {
     current = { ...current, query };
-    setFilterFields(query, { search: false });
+    if (!failed) {
+      setFilterFields(query, { search: false });
+    }
     resetPosition();
     listScroll = 0;
     // While a thread is being opened or closed, go() brings the address up to date.
@@ -613,8 +621,11 @@ export function setupRoute() {
   }
   // The panel says which thread is open: the address can be that of a form.
   const id = threadPanel().dataset.threadId || null;
-  current = { id, query: id ? shownQuery() : parseRoute(window.location).query };
-  if (id) {
+  current = { id, query: shownQuery() };
+  // Back can be pressed before this script runs. Then the address is not that of the page.
+  const address = parseRoute(window.location);
+  const moved = address.id ? address.id !== id : window.location.pathname === "/threads" && !samePlace(address, current);
+  if (id && !moved) {
     // A link without filters shows the list the operator looked at last.
     window.history.replaceState(window.history.state, "", routeURL(current));
   }
@@ -649,4 +660,7 @@ export function setupRoute() {
     submitForm(form);
   });
   window.addEventListener("popstate", onPopState);
+  if (moved) {
+    onPopState({});
+  }
 }

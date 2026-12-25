@@ -215,6 +215,64 @@ describe("filters", () => {
     expect(window.htmx.ajax).toHaveBeenCalledWith("GET", "/threads?q=ann", expect.anything());
     expect(document.querySelector("[name=q]").value).toBe("ann");
   });
+
+  it("goes back to the filters on screen when another list could not be loaded", async () => {
+    await start("/threads?status=new&q=ann", { query: "?status=new&q=ann" });
+    replaceList("?status=open");
+    window.history.back();
+    await settled();
+    const fields = () => ["status", "q"].map((name) => document.querySelector(`[name=${name}]`).value);
+    expect([at(), ...fields()]).toEqual(["/threads?status=new&q=ann", "new", "ann"]);
+    route.listChanged({ failed: true }); // The list is still that of before.
+    expect([at(), ...fields()]).toEqual(["/threads?status=open", "open", ""]);
+  });
+
+  it("undoes a filter that could not be applied, but not a search", async () => {
+    await start("/threads");
+    document.querySelector("[name=status]").value = "open";
+    document.querySelector("[name=q]").value = "ann";
+    route.listChanged({ failed: true });
+    expect(document.querySelector("[name=status]").value).toBe("");
+    expect(document.querySelector("[name=q]").value).toBe("ann");
+  });
+
+  it("keeps a filter that arrives just before a phone closes the thread", async () => {
+    await start("/threads?status=new", { query: "?status=new" });
+    await route.openThread(`/threads/${A}?status=new`);
+    vi.stubGlobal("matchMedia", (query) => ({ matches: query.includes("max-width: 768px") }));
+    let change; // The browser runs this one frame later.
+    document.startViewTransition = (run) => {
+      const updateCallbackDone = new Promise((resolve) => (change = () => resolve(run())));
+      return { ready: Promise.resolve(), finished: updateCallbackDone, updateCallbackDone };
+    };
+    try {
+      route.closeThread();
+      await settled();
+      replaceList("?status=spam");
+      change();
+      await settled();
+      expect([view(), at()]).toEqual(["list", "/threads?status=spam"]);
+      expect(window.htmx.ajax).not.toHaveBeenCalled();
+    } finally {
+      delete document.startViewTransition;
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("Back before the script runs", () => {
+  it("closes the thread that is still on the page", async () => {
+    await start("/threads?status=new", { query: "?status=new", open: A });
+    await settled();
+    expect([view(), openID(), at()]).toEqual(["list", undefined, "/threads?status=new"]);
+  });
+
+  it("loads the list of the address", async () => {
+    await start("/threads?status=new", { query: "?status=open" });
+    expect(at()).toBe("/threads?status=new");
+    expect(window.htmx.ajax).toHaveBeenCalledWith("GET", "/threads?status=new", expect.anything());
+    expect(document.querySelector("[name=status]").value).toBe("new");
+  });
 });
 
 describe("Back and Forward while something is still loading", () => {
@@ -442,7 +500,7 @@ describe("actions on the open thread", () => {
   });
 
   it("asks whether to leave right after a confirmed action", async () => {
-    const dialog = await start("/threads", { open: A, parts: { head: complete.replace("data-advance", 'data-confirm="Complete it?"') } });
+    const dialog = await start(`/threads/${A}`, { open: A, parts: { head: complete.replace("data-advance", 'data-confirm="Complete it?"') } });
     document.querySelector("[data-part=reply]").innerHTML = `<form data-draft-url="/threads/${A}/draft"><textarea name="body_text"></textarea>
       <input type="hidden" name="body_formatting" value=""><input type="hidden" name="draft_revision" value="1"><span data-draft-status></span><button>Send</button></form>`;
     window.fetch = vi.fn((url, { method } = {}) =>

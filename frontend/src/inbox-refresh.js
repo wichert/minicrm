@@ -272,6 +272,8 @@ export function setupInboxAutoRefresh(onChange = () => {}) {
         const answer = new DOMParser().parseFromString(event.detail.xhr?.responseText || "", "text/html");
         const message = errorText(answer) || "The list could not be loaded. Check your connection and try again.";
         showNotice({ kind: "error", message });
+        // The address and the filters may already be those of the list that did not come.
+        onChange({ failed: true });
       }
     };
     document.body.addEventListener("htmx:responseError", failed);

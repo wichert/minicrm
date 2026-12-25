@@ -185,6 +185,14 @@ html:not(.js) .phone-only {
   font-size: 14px;
 }
 
+/* A long name must not take the room of the search field. */
+@media (min-width: 769px) {
+  .filter-inline .inline-field select {
+    max-width: clamp(11rem, 18vw, 18rem);
+    text-overflow: ellipsis;
+  }
+}
+
 .search-field {
   position: relative;
   flex: 1 1 14rem;
@@ -332,8 +340,7 @@ html:not(.js) .phone-only {
   font-size: 15px;
 }
 
-/* Each row explains itself, so the column headers are for screen readers only. Its
-   "select all" control is in the bulk bar as well. */
+/* Each row explains itself, so the column headers are for screen readers only. */
 .threads-table thead {
   position: absolute;
   width: 1px;
@@ -533,7 +540,7 @@ html:not(.js) .phone-only {
 }
 
 /* Two lines: next to an open thread. On phones it looks the same; see phone.css. */
-@media (min-width: 1280px) {
+@media screen and (min-width: 1280px) {
   [data-view="thread"] .thread-row {
     grid-template-columns: fit-content(45%) minmax(0, 1fr) auto;
     gap: 1px 0;
@@ -543,7 +550,7 @@ html:not(.js) .phone-only {
   }
 }
 
-@media (min-width: 1280px) {
+@media screen and (min-width: 1280px) {
   [data-view="thread"] .thread-line { display: contents; }
   [data-view="thread"] .thread-link { grid-area: 1 / 1 / 2 / 3; }
   [data-view="thread"] .age-cell { grid-area: 1 / 3; padding-left: 10px; }
@@ -622,8 +629,20 @@ html.js .bulk-actions[data-has-selection="false"] {
   transform: translateX(-50%) translateY(0.75rem);
 }
 
-html.js [data-inbox-results]:has(.bulk-actions[data-has-selection="true"]) {
-  padding-bottom: 4.5rem;
+/* Room to scroll the last row out from under the bar. On phones the bar is lower. */
+@media (min-width: 768.02px) {
+  html.js [data-inbox-results]:has(.bulk-actions[data-has-selection="true"]) {
+    padding-bottom: 8rem;
+  }
+
+  html.js .ws-scroll:has(.bulk-actions[data-has-selection="true"]) {
+    scroll-padding-bottom: 8rem;
+  }
+}
+
+/* Next to an open thread there are no checkboxes. */
+.workspace[data-view="thread"] .bulk-actions {
+  display: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -788,6 +807,7 @@ html:not(.js) .thread-close,
 
 /* These take the focus when a thread opens; they are not something to operate. */
 .thread-head h1:focus,
+.ws-scroll:focus,
 .thread-scroll:focus,
 .ws-thread .error-page h1:focus {
   outline: none;
@@ -1244,7 +1264,8 @@ html:not(.js) .thread-close,
 
 /* ---------- One panel at a time ---------- */
 
-@media (max-width: 1279.98px) {
+/* Also on paper, where every page has to follow the one before it. */
+@media (max-width: 1279.98px), print {
   .workspace[data-view="thread"] .ws-list,
   .workspace[data-view="thread"] .ws-bar {
     display: none;
@@ -1255,11 +1276,6 @@ html:not(.js) .thread-close,
     position: sticky;
     top: 0;
     z-index: 20;
-  }
-
-  /* So that a row that scrolls into view is not behind the bar. */
-  .thread-row {
-    scroll-margin: 130px 0 60px;
   }
 
   .thread-head {
@@ -1296,9 +1312,24 @@ html:not(.js) .thread-close,
   }
 }
 
+/* So that what gets the focus is not behind one of the bars. phone.css has its own. */
+@media (min-width: 768.02px) and (max-width: 1279.98px) {
+  html:has(.workspace[data-view="list"]) {
+    scroll-padding-block: 130px 60px;
+  }
+
+  html:has(.bulk-actions[data-has-selection="true"]) {
+    scroll-padding-bottom: 156px;
+  }
+
+  html:has(.workspace[data-view="thread"]) {
+    scroll-padding-block: 72px 0;
+  }
+}
+
 /* ---------- Side by side ---------- */
 
-@media (min-width: 1280px) {
+@media screen and (min-width: 1280px) {
   .workspace-page {
     display: flex;
     flex-direction: column;
@@ -1513,7 +1544,7 @@ html.js .workspace-page .flash :focus-visible {
 }
 
 /* Next to an open thread it stays above the list. */
-@media (min-width: 1280px) {
+@media screen and (min-width: 1280px) {
   html.js .workspace-page:has(.workspace[data-view="thread"]) .flash {
     max-width: min(calc(var(--ws-list-width) - 2 * var(--ws-inset)), calc(100vw - 800px - 2 * var(--ws-inset)));
   }
@@ -1521,7 +1552,7 @@ html.js .workspace-page .flash :focus-visible {
 
 /* Above the bar for selected threads. */
 html.js .workspace-page:has(.bulk-actions[data-has-selection="true"]) .flash {
-  bottom: 88px;
+  bottom: 156px;
 }
 
 html.js .workspace-page .flash-dismiss {

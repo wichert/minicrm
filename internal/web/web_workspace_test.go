@@ -201,7 +201,7 @@ func TestListRowsAreTheSameNextToThread(t *testing.T) {
 		t.Errorf("row next to a thread differs from the row in the list:\n%s\n---\n%s", next, list)
 	}
 	wantAll(t, "row", list, "Other thread", `>Draft<`, `title="3 messages">3<`, `<span class="snippet-you">You:</span> We are on it`,
-		"other@example.com", "Unassigned", `>New<`, `<span class="age-long">Waiting `, `<span class="age-short" aria-hidden="true">`,
+		`>other@example.com</span>`, "Unassigned", `>New<`, `<span class="age-long">Waiting `, `<span class="age-short" aria-hidden="true">`,
 		`data-select-thread`, `data-row-menu`, `role="cell"`)
 }
 

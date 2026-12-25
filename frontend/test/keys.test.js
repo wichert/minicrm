@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setupKeyboardNav } from "../src/keys.js";
 import { setupReply } from "../src/reply.js";
 import { setupRowMenus } from "../src/rows.js";
@@ -78,6 +78,36 @@ describe("in the list", () => {
     expect(press("j").defaultPrevented).toBe(false);
     expect(document.activeElement).toBe(search);
     expect(press("j", document.body, { metaKey: true }).defaultPrevented).toBe(false);
+  });
+});
+
+describe("keys that scroll", () => {
+  const focused = () => ["list-scroll", "thread-scroll"].find((name) => document.activeElement.hasAttribute(`data-${name}`));
+  beforeEach(() => vi.stubGlobal("matchMedia", (query) => ({ matches: query.includes("min-width: 1280px") })));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("scroll the list or the thread when nothing has the focus, side by side", () => {
+    page();
+    document.querySelector("[data-list-scroll]").tabIndex = -1;
+    expect(press("PageDown").defaultPrevented).toBe(false);
+    expect(focused()).toBe("list-scroll");
+    page({ open: B, parts: { messages: '<div data-thread-scroll tabindex="-1"></div>' } });
+    press(" ");
+    expect(focused()).toBe("thread-scroll");
+  });
+
+  it("leave the focus where it is otherwise", () => {
+    page();
+    document.querySelector("[data-list-scroll]").tabIndex = -1;
+    press("Tab");
+    expect(document.activeElement).toBe(document.body);
+    document.querySelector("a.thread-link").focus();
+    press("PageDown");
+    expect(focusedRow()).toBe(A);
+    document.activeElement.blur();
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    press("PageDown");
+    expect(document.activeElement).toBe(document.body);
   });
 });
 

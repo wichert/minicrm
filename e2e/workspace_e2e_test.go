@@ -54,7 +54,7 @@ func TestEndToEndWorkspaceAssets(t *testing.T) {
 			t.Errorf("the service worker must cache %s with the rest of the shell", name)
 		}
 	}
-	if css := get("/static/threads.css"); !strings.Contains(css, "@media (min-width: 1280px)") || !strings.Contains(css, "@media (max-width: 1279.98px)") {
+	if css := get("/static/threads.css"); !strings.Contains(css, "@media screen and (min-width: 1280px)") || !strings.Contains(css, "@media (max-width: 1279.98px), print") {
 		t.Error("threads.css must define both layouts of the workspace")
 	}
 }

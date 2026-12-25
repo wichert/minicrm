@@ -1377,9 +1377,9 @@ func TestInboxCompactChromeFiltersAndRefreshFragment(t *testing.T) {
 	if !strings.Contains(body, `class="results-count"`) {
 		t.Fatalf("expected the number of results: %s", body)
 	}
-	// The customer email stays out of the list, in the title attribute only.
-	if strings.Contains(body, ">lena@client.example<") {
-		t.Fatalf("inbox rows must not print the customer email: %s", body)
+	// Without the email, customers who do not send a name all look the same.
+	if !strings.Contains(body, ">lena@client.example<") {
+		t.Fatalf("a customer without a name must be listed by email: %s", body)
 	}
 	if !strings.Contains(body, `title="lena@client.example"`) {
 		t.Fatalf("expected the customer email in the row title: %s", body)

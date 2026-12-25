@@ -63,6 +63,26 @@ describe("setupInboxAutoRefresh", () => {
   });
 });
 
+it("reports a new list that could not be loaded, but not a refresh", () => {
+  window.htmx = {};
+  page();
+  const changed = vi.fn();
+  setupInboxAutoRefresh(changed);
+  const target = document.querySelector("[data-inbox-results]");
+  const tab = document.querySelector("a.thread-link");
+  const fail = (elt) => {
+    const detail = { elt, target };
+    elt.dispatchEvent(new CustomEvent("htmx:beforeRequest", { bubbles: true, cancelable: true, detail }));
+    elt.dispatchEvent(new CustomEvent("htmx:sendError", { bubbles: true, detail }));
+  };
+  fail(target);
+  expect(changed).not.toHaveBeenCalled();
+  fail(tab);
+  expect(changed).toHaveBeenCalledWith({ failed: true });
+  expect(document.querySelector("#flash-region [role=alert]")).not.toBeNull();
+  delete window.htmx;
+});
+
 describe("after htmx replaced the list", () => {
   let swap;
 
