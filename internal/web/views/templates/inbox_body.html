@@ -1,15 +1,7 @@
-
-<h1 class="sr-only">Threads</h1>
-<div class="inbox-toolbar" data-inbox-toolbar>
-  <div class="tab-strip" data-tab-strip>
-  {{template "inbox_tabs" .}}
-  </div>
-  <div class="results-status">
-    {{template "inbox_results_count" .}}
-    <a class="refresh-meta" href="{{.RefreshURL}}" data-refresh-link{{if .PaneMode}} hx-get="{{.PartialURL}}" hx-target="#split-inbox-results-region" hx-swap="outerHTML" hx-push-url="false"{{end}} title="Refresh the list"><span data-refresh-status aria-live="polite">Refresh</span></a>
-  </div>
+<div class="workspace" data-workspace data-view="list" data-list-title="Threads — {{template "app_name" .}}">
+{{template "workspace_bar" .}}
+<div class="ws-body">
+{{template "workspace_list" .}}
+<section class="ws-thread" id="thread-panel" aria-label="Thread"></section>
 </div>
-<div class="filter-sticky">
-  {{template "inbox_filter_form" (inboxFilterForm . "/threads" .ClearSearchURL)}}
 </div>
-{{template "inbox_results_region" .}}

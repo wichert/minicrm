@@ -1,28 +1,37 @@
 <!DOCTYPE html>
-<html lang="en">
+{{/* The platform decides the look on phones; see views.PlatformFor and phone.css. */ -}}
+<html lang="en" data-platform="{{.Platform}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#14142b">
+  {{/* The header of the iPhone look is white, but only on phones: a Mac has the dark one. */}}
+  {{if eq .Platform "ios"}}<meta name="theme-color" media="(max-width: 768px)" content="#ffffff">
+  {{end}}<meta name="theme-color" content="#14142b">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="{{if eq .Platform "ios"}}default{{else}}black-translucent{{end}}">
   <meta name="apple-mobile-web-app-title" content="{{if .AppShortName}}{{.AppShortName}}{{else if .AppName}}{{.AppName}}{{else}}MiniCRM{{end}}">
   <meta name="referrer" content="no-referrer">
-  <title>{{if .Title}}{{.Title}} — {{end}}{{if .AppName}}{{.AppName}}{{else}}MiniCRM{{end}}</title>
+  {{/* htmx must not keep copies of pages with customer data in localStorage. Browser
+       history belongs to route.js, so htmx has nothing to restore either. */}}
+  <meta name="htmx-config" content='{"historyEnabled":false,"historyCacheSize":0,"allowEval":false,"includeIndicatorStyles":false}'>
+  <title>{{template "page_title" .}}</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
+  <script src="{{asset "early.js"}}"></script>
   <link rel="stylesheet" href="{{asset "app.css"}}">
+  <link rel="stylesheet" href="{{asset "threads.css"}}">
+  <link rel="stylesheet" href="{{asset "phone.css"}}" media="(max-width: 768px)">
   <script src="{{asset "htmx.min.js"}}" defer></script>
   <script src="{{asset "editor.js"}}" defer></script>
   <script src="{{asset "app.js"}}" defer></script>
 </head>
-<body>
+<body{{if .WideLayout}} class="workspace-page"{{end}}>
   <a class="skip-link" href="#main-content">Skip to content</a>
   <header>
     <nav class="navbar" aria-label="Main">
-      <a class="navbar-brand" href="{{if .ThreadsURL}}{{.ThreadsURL}}{{else}}/threads{{end}}"><svg class="brand-mark" viewBox="0 0 32 32" width="24" height="24" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="#6366f1"/><path d="M7 11.5h18v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="m7.5 12 8.5 6.5L24.5 12" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>{{if .AppShortName}}{{.AppShortName}}{{else if .AppName}}{{.AppName}}{{else}}MiniCRM{{end}}</span></a>
+      <a class="navbar-brand" href="{{if .ThreadsURL}}{{.ThreadsURL}}{{else}}/threads{{end}}">{{template "brand_mark"}}<span>{{if .AppShortName}}{{.AppShortName}}{{else if .AppName}}{{.AppName}}{{else}}MiniCRM{{end}}</span></a>
       <ul class="nav-links">
         <li><a href="{{if .ThreadsURL}}{{.ThreadsURL}}{{else}}/threads{{end}}"{{if eq .ActiveNav "threads"}} aria-current="page"{{end}}>Threads</a></li>
         {{if eq .CurrentUser.Role "admin"}}<li><a href="/settings"{{if eq .ActiveNav "settings"}} aria-current="page"{{end}}>Settings</a></li>{{end}}
@@ -34,10 +43,28 @@
         </form>
       </div>
     </nav>
+    {{/* On phones this takes the place of the navigation above, which needs more room. The
+         menu offers the same links; see frontend/src/phone.js. */}}
+    <div class="app-bar" data-app-bar>
+      <a class="app-bar-home" href="{{if .ThreadsURL}}{{.ThreadsURL}}{{else}}/threads{{end}}" aria-label="All threads">{{template "brand_mark"}}</a>
+      <span class="app-bar-title" aria-hidden="true">{{if .WideLayout}}Threads{{else}}{{.Title}}{{end}}</span>
+      <div class="app-bar-tools">
+        {{if .WideLayout}}
+        <button type="button" class="icon-button" data-open-search aria-label="Search"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0ZM16 16l4.5 4.5"/></svg></button>
+        <button type="button" class="icon-button" data-open-filter aria-haspopup="dialog" aria-label="Filter and sort"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg></button>
+        {{end}}
+        <button type="button" class="icon-button" data-open-menu aria-haspopup="dialog" aria-label="Menu"><svg class="icon-more" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+      </div>
+    </div>
+    {{if .WideLayout}}
+    <div class="pick-bar">
+      <button type="button" class="icon-button" data-stop-selecting aria-label="Stop selecting"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <strong data-pick-count>0 selected</strong>
+      <button type="button" class="text-button" data-pick-all>Select all</button>
+    </div>
+    {{end}}
     <span class="pull-indicator" data-pull-indicator aria-hidden="true"></span>
   </header>
-  <main id="main-content" class="container{{if .WideLayout}} container-wide{{end}}" data-pull-content tabindex="-1">
-    {{if .Flash.Message}}<div class="flash flash-{{.Flash.Kind}}" role="status">
-      <span>{{.Flash.Message}}</span>
-      <button type="button" class="flash-dismiss" data-flash-dismiss aria-label="Dismiss notice">×</button>
-    </div>{{end}}
+  <main id="main-content" class="container" tabindex="-1">
+    {{template "flash_region" .}}
+{{define "brand_mark"}}<svg class="brand-mark" viewBox="0 0 32 32" width="24" height="24" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="#6366f1"/><path d="M7 11.5h18v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="m7.5 12 8.5 6.5L24.5 12" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}

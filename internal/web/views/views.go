@@ -47,8 +47,7 @@ type ThreadSummaryItem struct {
 	LatestDirection   string
 	MessageCount      int
 	CanAssignToMe     bool
-	// IsCurrent marks the thread the detail page is showing so the pane row reads as
-	// selected (aria-current plus a background in app.css).
+	// IsCurrent marks the row of the open thread.
 	IsCurrent bool
 }
 
@@ -74,21 +73,15 @@ type InboxViewData struct {
 	Search        string
 	NextURL       string
 	RefreshURL    string
-	// PartialURL is the htmx endpoint that returns just the results region for
-	// this list (the current URL on /threads, the pane endpoint on the split
-	// view). The region's polling contract and the filter selects both use it.
+	// PartialURL is the list URL with the current filters. The results region polls it.
 	PartialURL string
-	// FilterURL is the htmx endpoint the filter selects call with the form's
-	// fields. It is a bare path (no query) because htmx appends the included
-	// form fields as query parameters for a GET.
-	FilterURL string
 	// ShowAssigneeUI is true when more than one team member can be assigned, so the
 	// assignee filter is only rendered when it can change the result.
 	ShowAssigneeUI bool
 	// ClearSearchURL is the current inbox URL with the search term removed.
 	ClearSearchURL string
-	// WideLayout widens the page container for the thread list; the detail page keeps
-	// the narrower reading column.
+	// WideLayout marks the pages that show the workspace, which uses the whole window.
+	Platform   string // See PlatformFor.
 	WideLayout bool
 	// AssignableUsers maps thread UUID (string) to the users who may be assigned
 	// that thread: only active users with access to the thread's account. The row
@@ -105,22 +98,16 @@ type InboxViewData struct {
 	// handler; the pagination footer shows "N Threads · Load older". Zero means
 	// the total is unknown and the footer falls back to "More threads".
 	TotalCount int
-	// PaneLinksBaseURL is the inbox URL whose query string the split pane appends to
-	// every row link. It is set only on the detail page's pane (W4) so that opening
-	// a thread keeps the queue's filters in the link, and the pane re-renders with
-	// the same filters instead of falling back to the default open inbox.
+	// PaneLinksBaseURL is the list URL whose filters every row link carries, so that
+	// opening a thread keeps showing the same list next to it.
 	PaneLinksBaseURL string
-	// PaneMode marks the list as the narrow W4 split pane rather than the full inbox
-	// page: the pane table drops the bulk-select, status and age columns (the active
-	// tab implies status and the age rides in the meta line) and its rows lay out on
-	// two lines instead of one.
-	PaneMode bool
 }
 
 // EmailItemView holds an email, its formatted timestamp, and its attachments.
 type EmailItemView struct {
 	Email           sqlc.Email
-	FormattedSent   string
+	SentDate        string
+	SentClock       string // " 15:04"; older messages on a phone only show the date.
 	FullSent        string
 	Snippet         string
 	Attachments     []sqlc.Attachment
@@ -192,20 +179,24 @@ type ReplyRecipientView struct {
 
 // ThreadDetailViewData holds data for rendering a single conversation thread.
 type ThreadDetailViewData struct {
-	WideLayout    bool
-	Title         string
-	AppName       string
-	AppShortName  string
-	Flash         Flash
-	ActiveNav     string
-	ThreadsURL    string
-	CurrentUser   sqlc.User
-	BackURL       string
-	Thread        sqlc.Thread
-	AssigneeName  string
-	WaitLabel     string
-	WaitUrgency   string
-	ReopensThread *sqlc.Thread
+	Platform     string // See PlatformFor.
+	WideLayout   bool
+	Title        string
+	AppName      string
+	AppShortName string
+	Flash        Flash
+	ActiveNav    string
+	ThreadsURL   string
+	CurrentUser  sqlc.User
+	BackURL      string
+	Thread       sqlc.Thread
+	AssigneeName string
+	// AssigneeUnavailable is set when the assignee cannot be chosen any more: no longer active,
+	// or without access to the thread's account.
+	AssigneeUnavailable bool
+	WaitLabel           string
+	WaitUrgency         string
+	ReopensThread       *sqlc.Thread
 	// ReopenCompletedAt and ReopenCompletedBy describe when/by whom the referenced thread was completed.
 	ReopenCompletedAt string
 	ReopenCompletedBy string
@@ -219,6 +210,8 @@ type ThreadDetailViewData struct {
 	AccountFromAddress string
 	ReplyAllowed       bool
 	ReplyDraft         string
+	// DraftSnippet is the start of the draft, for the button that opens the reply.
+	DraftSnippet string
 	// DraftAttachments are the files already stored with the shared draft.
 	DraftAttachments []sqlc.Attachment
 	// MaxAttachmentBytes is the limit for all attachments of one reply together.
@@ -227,12 +220,12 @@ type ThreadDetailViewData struct {
 	DraftRevision      string
 	DraftFormatting    string
 	PreviousThreads    []ThreadSummaryItem
-	// Errors are transition, assignment, or merge errors rendered in the thread header card.
+	// Errors are transition, assignment, or merge errors rendered in the thread header.
 	Errors []string
 	// ReplyErrors are reply-composition errors rendered next to the reply field only.
 	ReplyErrors []string
-	// List, when non-nil, renders the inbox list pane beside the thread for the
-	// W4 split layout on wide viewports (nil with ?nolist=1 or on list failure).
+	// List is the thread list next to the thread. It is nil with ?nolist=1 or when the
+	// list could not be loaded.
 	List *InboxViewData
 }
 
@@ -262,6 +255,7 @@ type AuditEntryView struct {
 
 // SettingsViewData holds data for the admin settings and user management page.
 type SettingsViewData struct {
+	Platform        string // See PlatformFor.
 	WideLayout      bool
 	Title           string
 	AppName         string
@@ -282,6 +276,7 @@ type SettingsViewData struct {
 
 // ErrorViewData holds data for the styled error page.
 type ErrorViewData struct {
+	Platform     string // See PlatformFor.
 	WideLayout   bool
 	Title        string
 	AppName      string
@@ -293,6 +288,18 @@ type ErrorViewData struct {
 	StatusCode   int
 	Heading      string
 	Message      string
+}
+
+// PlatformFor returns the look that phones get for a User-Agent: "ios" for Apple devices, and
+// otherwise "android". iPads, and iPhones that ask for the desktop website, say they are a Mac.
+// Only these two values reach the page; the look is CSS for narrow windows (phone.css).
+func PlatformFor(userAgent string) string {
+	for _, device := range []string{"iPhone", "iPad", "iPod", "Macintosh"} {
+		if strings.Contains(userAgent, device) {
+			return "ios"
+		}
+	}
+	return "android"
 }
 
 // FormatTimestamp converts t into the configured IANA displayTimezone without repeating
@@ -406,14 +413,13 @@ func ThreadAgeBadge(status sqlc.ThreadStatus, waitSince, now time.Time, displayT
 	return "Waiting 1d", "urgent"
 }
 
-// PaneAgeLabel shortens a wait badge label for the split pane's compact age
-// element ("12m", "5h", "3d"). It derives from ThreadAgeBadge's label — both
-// derive from one label so they can never disagree about the waiting-time bucket.
-func PaneAgeLabel(waitLabel string) string {
-	if value, ok := strings.CutPrefix(waitLabel, "Waiting "); ok {
-		return value
+// ShortAge shortens an age label for narrow list rows: "Waiting 3d" and "3d ago" both
+// become "3d". It derives from the full label, so the two can never disagree.
+func ShortAge(label string) string {
+	if label == "Just now" {
+		return "now"
 	}
-	return waitLabel
+	return strings.TrimSuffix(strings.TrimPrefix(label, "Waiting "), " ago")
 }
 
 var htmlTagRe = regexp.MustCompile(`<[^>]+>`)
@@ -833,10 +839,8 @@ var templateFuncs = template.FuncMap{
 	"isViewableAttachment": IsViewableAttachment,
 	"hasImageAttachments":  HasImageAttachments,
 	"attachmentKind":       AttachmentKindLabel,
-	"paneAgeLabel":         PaneAgeLabel,
+	"shortAge":             ShortAge,
 	"threadDetailURL":      ThreadDetailURL,
-	"inboxFilterForm":      inboxFilterFormArgs,
-	"inboxTabURL":          inboxTabURL,
 }
 
 // ThreadDetailURL builds a thread detail link from a base inbox URL (whose query
@@ -862,56 +866,74 @@ func ThreadDetailURL(base string, threadID fmt.Stringer) string {
 	return link + "?" + query
 }
 
-// inboxTabURL builds the split pane's fragment URL for a status tab while
-// preserving the current non-status filters and resetting pagination.
-func inboxTabURL(base, status, assignee, account, search, sort string) string {
-	query := url.Values{}
-	query.Set("status", status)
-	query.Set("assignee", assignee)
-	query.Set("account", account)
-	query.Set("q", search)
-	query.Set("sort", sort)
-	return base + "?" + query.Encode()
+// InboxTab is one status tab above the thread list.
+type InboxTab struct {
+	Label   string
+	URL     string
+	Count   int
+	Current bool
 }
 
-// inboxFilterFormData parameterizes the shared inbox filter partial: the
-// three placements (full inbox, split top bar, split pane) render the same
-// controls but target different URLs. Data holds the list's filter values and
-// visibility flags; ClearSearchURL is the placement-specific "clear search"
-// link (on the split page both bars clear back to the thread path).
-type inboxFilterFormData struct {
-	Data           InboxViewData
-	Action         string
-	ClearSearchURL string
-}
-
-// inboxFilterFormArgs is a template helper that adapts the list data (passed as
-// a value on the inbox page, a pointer inside ThreadDetailViewData.List) plus
-// the placement's form action and clear-search URL into the shape the shared
-// inbox_filter_form partial renders.
-func inboxFilterFormArgs(data any, action, clearSearchURL string) inboxFilterFormData {
-	var listData InboxViewData
-	switch v := data.(type) {
-	case InboxViewData:
-		listData = v
-	case *InboxViewData:
-		if v != nil {
-			listData = *v
+func (d InboxViewData) tab(label, status, assignee string, count int) InboxTab {
+	var query strings.Builder
+	query.WriteString("/threads?status=" + url.QueryEscape(status))
+	for _, param := range [][2]string{{"assignee", assignee}, {"account", d.AccountFilter}, {"q", d.Search}, {"sort", d.Sort}} {
+		if param[1] != "" && param != [2]string{"sort", "newest"} {
+			query.WriteString("&" + param[0] + "=" + url.QueryEscape(param[1]))
 		}
 	}
-	return inboxFilterFormData{Data: listData, Action: action, ClearSearchURL: clearSearchURL}
+	return InboxTab{
+		Label: label, URL: query.String(), Count: count,
+		Current: d.StatusFilter == status && (status != "open" || d.AssigneeFilter == assignee),
+	}
 }
 
-// The template sets below concatenate the same files in the same order the
-// former string constants did, so rendered output is byte-identical. Markup lives
-// in templates/*.html (embedded by templates.go) so it gets editor support back.
+// MainTabs returns the tabs that are always visible.
+func (d InboxViewData) MainTabs() []InboxTab {
+	return []InboxTab{
+		d.tab("Needs attention", "attention", d.AssigneeFilter, d.Counts.NeedsAttention),
+		d.tab("New", "new", d.AssigneeFilter, d.Counts.New),
+		d.tab("Mine", "open", "me", d.Counts.Mine),
+	}
+}
+
+// MoreTabs returns the tabs in the More menu.
+func (d InboxViewData) MoreTabs() []InboxTab {
+	return []InboxTab{
+		d.tab("In progress", "in_progress", d.AssigneeFilter, d.Counts.InProgress),
+		d.tab("Completed", "completed", d.AssigneeFilter, d.Counts.Completed),
+		d.tab("Spam", "spam", d.AssigneeFilter, d.Counts.Spam),
+		d.tab("All", "all", d.AssigneeFilter, d.Counts.All),
+	}
+}
+
+// ActiveMoreTab returns the current tab when it is in the More menu, otherwise nil.
+func (d InboxViewData) ActiveMoreTab() *InboxTab {
+	for _, tab := range d.MoreTabs() {
+		if tab.Current {
+			return &tab
+		}
+	}
+	return nil
+}
+
+// CanSelect reports whether the list offers selection and row actions. Completed and
+// spam threads have neither.
+func (d InboxViewData) CanSelect() bool {
+	return d.StatusFilter != "completed" && d.StatusFilter != "spam"
+}
+
+// workspaceTemplates define the parts of the list and thread pages.
+var workspaceTemplates = []string{"inbox_filter_form.html", "inbox_table.html", "inbox_tabs.html", "inbox_results.html", "workspace.html", "thread_panel.html"}
+
+// Each template set is its files in page order; see mustTemplates.
 var (
-	inboxFullTmpl = mustTemplates("inbox", "inbox_filter_form.html", "inbox_table.html", "inbox_tabs.html", "inbox_results.html", "layout_header.html", "inbox_body.html", "layout_footer.html")
-	inboxPartTmpl = mustTemplates("inbox_partial", "inbox_filter_form.html", "inbox_table.html", "inbox_tabs.html", "inbox_results.html")
-	detailTmpl    = mustTemplates("detail", "inbox_filter_form.html", "inbox_table.html", "inbox_tabs.html", "inbox_results.html", "layout_header.html", "thread_detail.html", "layout_footer.html")
-	settingsTmpl  = mustTemplates("settings", "layout_header.html", "settings_audit_table.html", "settings_body.html", "layout_footer.html")
-	activityTmpl  = mustTemplates("activity", "layout_header.html", "settings_audit_table.html", "activity_body.html", "layout_footer.html")
-	errorTmpl     = mustTemplates("error", "layout_header.html", "error_body.html", "layout_footer.html")
+	inboxFullTmpl = mustTemplates("inbox", append(workspaceTemplates, "flash.html", "page_title.html", "layout_header.html", "inbox_body.html", "layout_footer.html")...)
+	inboxPartTmpl = mustTemplates("inbox_partial", workspaceTemplates...)
+	detailTmpl    = mustTemplates("detail", append(workspaceTemplates, "flash.html", "page_title.html", "layout_header.html", "thread_detail.html", "layout_footer.html")...)
+	settingsTmpl  = mustTemplates("settings", "flash.html", "page_title.html", "layout_header.html", "settings_audit_table.html", "settings_body.html", "layout_footer.html")
+	activityTmpl  = mustTemplates("activity", "flash.html", "page_title.html", "layout_header.html", "settings_audit_table.html", "activity_body.html", "layout_footer.html")
+	errorTmpl     = mustTemplates("error", "flash.html", "page_title.html", "layout_header.html", "error_body.html", "layout_footer.html")
 	emailBodyTmpl = mustTemplates("email_body", "email_body.html")
 )
 
@@ -920,12 +942,9 @@ func RenderInbox(w io.Writer, data InboxViewData) error {
 	return inboxFullTmpl.Execute(w, data)
 }
 
-// RenderInboxResults renders the htmx fragment for an in-place list swap: the
-// contents of the results region (bulk bar unless the list is the split pane,
-// the table, and the pagination footer), followed by out-of-band updates for the
-// results count and the status tab strip so the pills stay current without
-// re-rendering the toolbar. It is what GET /threads and GET /threads/{id}/list
-// return when the request carries the HX-Request header.
+// RenderInboxResults renders the answer to an htmx list request: the results region,
+// followed by out-of-band updates for what lives outside it (the count, the tabs and
+// the status field of the filter form).
 func RenderInboxResults(w io.Writer, data InboxViewData) error {
 	return inboxPartTmpl.ExecuteTemplate(w, "inbox_results_fragment", data)
 }
@@ -935,6 +954,18 @@ func RenderThreadDetail(w io.Writer, data ThreadDetailViewData) error {
 	return detailTmpl.Execute(w, data)
 }
 
+// RenderThreadPanel renders the answer to a request for an open thread from a page that
+// already shows the list: the page title, the panel and the notice.
+func RenderThreadPanel(w io.Writer, data ThreadDetailViewData) error {
+	return detailTmpl.ExecuteTemplate(w, "thread_panel_fragment", data)
+}
+
+// RenderClosedPanel renders the answer when a thread was handled and there is no next one:
+// an empty panel and the notice.
+func RenderClosedPanel(w io.Writer, data ThreadDetailViewData) error {
+	return detailTmpl.ExecuteTemplate(w, "closed_panel_fragment", data)
+}
+
 // RenderSettings renders the admin settings and user management view.
 func RenderSettings(w io.Writer, data SettingsViewData) error {
 	return settingsTmpl.Execute(w, data)
@@ -942,6 +973,7 @@ func RenderSettings(w io.Writer, data SettingsViewData) error {
 
 // ActivityViewData holds data for the admin full-activity page.
 type ActivityViewData struct {
+	Platform     string // See PlatformFor.
 	WideLayout   bool
 	Title        string
 	AppName      string
@@ -969,6 +1001,11 @@ func RenderActivity(w io.Writer, data ActivityViewData) error {
 // RenderError renders the styled error page.
 func RenderError(w io.Writer, data ErrorViewData) error {
 	return errorTmpl.Execute(w, data)
+}
+
+// RenderErrorPanel renders an error in the place of an open thread.
+func RenderErrorPanel(w io.Writer, data ErrorViewData) error {
+	return errorTmpl.ExecuteTemplate(w, "error_panel_fragment", data)
 }
 
 // IsolatedEmailBodyData holds the sanitized HTML or plain text for the isolated iframe endpoint.

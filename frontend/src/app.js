@@ -7,45 +7,49 @@
 
    The list swap itself is htmx's job (see inbox-refresh.js). */
 
-import { setupReplyAttachments } from "./attachments.js";
-import { setupDraftForms } from "./draft.js";
 import { currentBulkForm, setupBulkForm, setupLongPress } from "./selection.js";
 import { setupRowLinks, setupRowMenus } from "./rows.js";
-import { setupTabStrips, setupTabOverflowResize } from "./tabs.js";
 import { setupInboxAutoRefresh, setupPullToRefresh } from "./inbox-refresh.js";
-import { setupEmailFrames } from "./frames.js";
-import { setupSplitListScroll, setupSplitListInert } from "./split-pane.js";
 import { setupKeyboardNav } from "./keys.js";
-import { setupReplyRecipients } from "./recipients.js";
-import { setupReplySheet } from "./reply.js";
-import { setupAutoSubmit, setupConfirmDialog, setupFilterAutoSubmit, setupFlashDismiss, setupMessageToggle } from "./chrome.js";
+import { setupDivider } from "./divider.js";
+import { mountPanel } from "./panel.js";
+import { setupPhone, showFilters } from "./phone.js";
+import { setupSheets } from "./menu.js";
+import { listChanged, reloadThread, setupRoute, threadIsOpen } from "./route.js";
+import { sideBySide } from "./workspace.js";
+import { setupConfirmDialog, setupFilterAutoSubmit, setupFlashDismiss } from "./chrome.js";
 
 document.addEventListener("DOMContentLoaded", () => {
-  // Progressive enhancement flag: bulk-bar and selection-mode styling in app.css
-  // is scoped under html.js so the no-JS experience stays as today.
-  document.documentElement.classList.add("js");
+  // Earlier versions let htmx store copies of the thread list here. They contain
+  // customer data and outlive the session, so remove what is left of them.
+  try {
+    window.localStorage.removeItem("htmx-history-cache");
+  } catch {
+    // Storage can be unavailable; then there is nothing to remove either.
+  }
 
   setupFilterAutoSubmit();
-  setupAutoSubmit();
-  setupTabStrips();
-  setupTabOverflowResize();
-  setupDraftForms();
   setupBulkForm();
   setupConfirmDialog(currentBulkForm);
   setupLongPress();
   setupFlashDismiss();
-  setupEmailFrames();
-  setupMessageToggle();
-  setupReplySheet();
-  setupReplyAttachments();
-  setupReplyRecipients();
   setupRowLinks();
   setupRowMenus();
-  const refresh = setupInboxAutoRefresh();
-  setupPullToRefresh(refresh);
-  setupSplitListScroll();
-  setupSplitListInert();
+  mountPanel();
+  const refresh = setupInboxAutoRefresh((options) => {
+    listChanged(options);
+    showFilters();
+  });
+  setupPullToRefresh({
+    ...refresh,
+    // Pull down on what is on screen: the thread, or the list.
+    trigger: () => (threadIsOpen() && !sideBySide() ? reloadThread() : refresh.trigger()),
+  });
+  setupRoute();
   setupKeyboardNav();
+  setupDivider();
+  setupSheets();
+  setupPhone();
 
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {

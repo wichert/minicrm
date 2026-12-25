@@ -3,6 +3,8 @@
    data-selection-mode on the results region), so it survives a fragment swap as
    long as the swap glue re-applies it — see inbox-refresh.js. */
 
+import { isPhone } from "./workspace.js";
+
 // The bulk form is replaced by every list swap, so the current node is tracked
 // in module state instead of a closure captured at load time.
 let bulkForm = null;
@@ -17,10 +19,36 @@ export function resultsContainer() {
 }
 
 export function enterSelectionMode() {
-  const container = resultsContainer();
-  if (container) {
-    container.setAttribute("data-selection-mode", "true");
-  }
+  resultsContainer()?.setAttribute("data-selection-mode", "true");
+}
+
+/* For the bar that a phone shows while threads are being selected. It takes the place of the
+   header, or of the search field, so the focus goes along. */
+export function startSelecting() {
+  enterSelectionMode();
+  document.querySelector("[data-stop-selecting]")?.focus();
+}
+
+export function stopSelecting() {
+  clearSelection();
+  document.querySelector(document.body.hasAttribute("data-searching") ? "[data-close-search]" : "[data-open-menu]")?.focus();
+}
+
+export function toggleAllRows() {
+  const checks = Array.from(document.querySelectorAll("[data-select-thread]"));
+  const checked = checks.some((check) => !check.checked);
+  checks.forEach((check) => {
+    check.checked = checked;
+  });
+  rerenderSelection();
+}
+
+export function clearSelection() {
+  document.querySelectorAll("[data-select-thread]:checked").forEach((check) => {
+    check.checked = false;
+  });
+  resultsContainer()?.removeAttribute("data-selection-mode");
+  rerenderSelection();
 }
 
 // Recount the current selection after a swap re-applied checked ids.
@@ -49,10 +77,10 @@ export function setupBulkForm(root) {
   // listeners on the rows that survived (the bulk form itself is replaced too).
   const scope = root || document;
   const checks = Array.from(scope.querySelectorAll("[data-select-thread]"));
-  const selectAll = Array.from(scope.querySelectorAll("[data-select-all], [data-select-all-mobile]"));
+  const selectAll = Array.from(scope.querySelectorAll("[data-select-all]"));
   const count = form.querySelector("[data-selected-count]");
   const assigneeSelect = form.querySelector("[data-bulk-assignee]");
-  const bulkButtons = Array.from(form.querySelectorAll("[data-bulk-action]"));
+  const bulkButtons = Array.from(form.querySelectorAll("[data-bulk-action], [data-bulk-assign-menu]"));
   const completeButton = form.querySelector('[data-bulk-action="complete"]');
   const spamButton = form.querySelector('[data-bulk-action="spam"]');
 
@@ -66,8 +94,18 @@ export function setupBulkForm(root) {
     const hasOpen = openSelected.length > 0;
     form.dataset.hasSelection = selected.length > 0 ? "true" : "false";
     const modeContainer = resultsContainer();
-    if (modeContainer && selected.length === 0) {
+    if (selected.length > 0 && isPhone()) {
+      enterSelectionMode(); // Also when a keyboard, or a wider window before this, selected it.
+    }
+    // On a phone, selecting is over when the operator says so.
+    if (modeContainer && selected.length === 0 && !isPhone()) {
       modeContainer.removeAttribute("data-selection-mode");
+    }
+    const pickCount = document.querySelector("[data-pick-count]");
+    if (pickCount) {
+      pickCount.textContent = `${selected.length} selected`;
+      document.querySelector("[data-pick-all]").textContent =
+        checks.length > 0 && selected.length === checks.length ? "Select none" : "Select all";
     }
     count.textContent = selected.length > 0 ? selected.length + " selected" : "";
     setBulkControlDisabled(assigneeSelect, !hasOpen);
@@ -152,6 +190,7 @@ export function setupBulkForm(root) {
 // suppressed once.
 export function setupLongPress() {
   let suppressNextRowClick = false;
+  let expiry = null;
   let timer = null;
   let pressRow = null;
   let startX = 0;
@@ -163,11 +202,31 @@ export function setupLongPress() {
     }
     pressRow = null;
   }
+  // The subject is a link, and the browser has a menu of its own for those.
+  document.addEventListener("contextmenu", (event) => {
+    if ((pressRow || suppressNextRowClick) && event.target.closest("a.thread-link")) {
+      event.preventDefault();
+    }
+  });
+  // iOS long-press often opens the text-selection callout instead of delivering a click, so
+  // the next tap must not be swallowed. The click that belongs to this press, when it
+  // comes, follows soon after the finger is lifted.
+  function lift() {
+    cancel();
+    if (suppressNextRowClick) {
+      clearTimeout(expiry);
+      expiry = setTimeout(() => {
+        suppressNextRowClick = false;
+      }, 600);
+    }
+  }
   document.addEventListener("pointerdown", (event) => {
+    clearTimeout(expiry);
+    suppressNextRowClick = false;
     if (event.pointerType === "mouse" || event.button !== 0) {
       return;
     }
-    if (event.target.closest("a, button, select, input, label, details[data-row-menu], dialog")) {
+    if (event.target.closest("a:not(.thread-link), button, select, input, label, details[data-row-menu], dialog")) {
       return;
     }
     const row = event.target.closest("tr.thread-row");
@@ -189,12 +248,6 @@ export function setupLongPress() {
       }
       rerenderSelection();
       suppressNextRowClick = true;
-      // iOS long-press often opens the text-selection callout instead of
-      // delivering a click; expire the suppression so the NEXT tap isn't
-      // swallowed (the real click, when it comes, lands well within 600ms).
-      setTimeout(() => {
-        suppressNextRowClick = false;
-      }, 600);
       pressRow = null;
     }, 500);
   }, { passive: true });
@@ -205,8 +258,8 @@ export function setupLongPress() {
       cancel();
     }
   }, { passive: true });
-  document.addEventListener("pointercancel", cancel, { passive: true });
-  document.addEventListener("pointerup", cancel, { passive: true });
+  document.addEventListener("pointercancel", lift, { passive: true });
+  document.addEventListener("pointerup", lift, { passive: true });
   document.addEventListener("scroll", cancel, { passive: true, capture: true });
   document.addEventListener("click", (event) => {
     if (suppressNextRowClick && event.target.closest("tr.thread-row")) {

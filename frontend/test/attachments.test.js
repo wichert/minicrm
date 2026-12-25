@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { formatSize, setupReplyAttachments } from "../src/attachments.js";
-import { setupReplySheet } from "../src/reply.js";
+import { setupReply } from "../src/reply.js";
+import { replyDock } from "./helpers.js";
 
 // jsdom has no DataTransfer; browsers use it to build a FileList.
 class FakeDataTransfer {
@@ -13,8 +14,7 @@ class FakeDataTransfer {
 // Uploads stay busy unless a test finishes them.
 function setup({ saved = "", fetchImpl = () => new Promise(() => {}) } = {}) {
   document.body.innerHTML = `
-    <button class="reply-sticky-bar"></button>
-    <section class="reply-card">
+    <section class="reply-dock" data-reply>${replyDock(`
       <form class="reply-form" data-draft-url="/threads/t1/draft">
         <textarea name="body_text" required>Hello</textarea>
         <div data-attachment-field>
@@ -25,12 +25,12 @@ function setup({ saved = "", fetchImpl = () => new Promise(() => {}) } = {}) {
         </div>
         <button type="button" data-save-draft>Save draft</button>
         <button type="submit">Send</button>
-      </form>
+      </form>`)}
     </section>`;
   const form = document.querySelector("form");
   const input = form.querySelector("input[type=file]");
   Object.defineProperty(input, "files", { value: [], writable: true });
-  setupReplySheet();
+  setupReply();
   setupReplyAttachments(document, fetchImpl);
   const submitted = vi.fn((event) => event.preventDefault());
   form.addEventListener("submit", submitted);
@@ -168,11 +168,11 @@ describe("reply attachments", () => {
     expect([1024, 482113, 1.5 * 1024 * 1024, 20 * 1024 * 1024].map(formatSize)).toEqual(["1 KB", "471 KB", "1.5 MB", "20 MB"]);
   });
 
-  it("adds files dropped anywhere on the reply card", () => {
+  it("adds files dropped anywhere on the reply", () => {
     const { form, input } = setup();
     pick(input, file("one.txt"));
     const editor = form.querySelector("textarea");
-    const card = document.querySelector(".reply-card");
+    const card = document.querySelector("[data-reply]");
     expect(drag("dragover", editor, []).defaultPrevented).toBe(true);
     expect(card.hasAttribute("data-dropping")).toBe(true);
     expect(drag("drop", editor, [file("two.txt"), file("three.txt")]).defaultPrevented).toBe(true);

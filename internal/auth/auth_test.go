@@ -614,6 +614,16 @@ func TestDeepLinkReturnToAndExpiredEmailIframe(t *testing.T) {
 		t.Fatalf("expected data-session-expired marker in 401 body, got %s", iframeRec.Body.String())
 	}
 
+	// A request of the page for a part of itself gets 401 too: the browser would follow a
+	// redirect to the identity provider and then block it, and nothing would happen.
+	partReq := httptest.NewRequest(http.MethodGet, "/threads/abc-123", nil)
+	partReq.Header.Set("HX-Request", "true")
+	partRec := httptest.NewRecorder()
+	handler.ServeHTTP(partRec, partReq)
+	if partRec.Code != http.StatusUnauthorized || partRec.Header().Get("Location") != "" {
+		t.Fatalf("expected 401 without a redirect for a part of a page, got %d %q", partRec.Code, partRec.Header().Get("Location"))
+	}
+
 	// 2. Unauthenticated deep link GET /threads/abc-123?status=open preserves return_to across OIDC login
 	deepLink := "/threads/abc-123?status=open"
 	req1 := httptest.NewRequest(http.MethodGet, deepLink, nil)

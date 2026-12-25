@@ -109,7 +109,7 @@ func TestReplySingleRecipientHasNoChoice(t *testing.T) {
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/threads/"+threadID.String(), nil))
 	body := rec.Body.String()
-	for _, want := range []string{`<input type="hidden" name="recipient" value="ann@client.example">`, `<dt>To</dt><dd>Ann &lt;ann@client.example&gt;</dd>`, `<summary>Customer Support &rarr; Ann</summary>`} {
+	for _, want := range []string{`<input type="hidden" name="recipient" value="ann@client.example">`, `From <strong>Customer Support</strong> <span class="wide-only">&lt;support@example.com&gt;</span> to <strong>Ann</strong> <span class="wide-only">&lt;ann@client.example&gt;</span>`, `>Reply<span class="wide-only"> to Ann</span><`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("expected %q in: %s", want, body)
 		}

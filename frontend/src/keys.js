@@ -1,147 +1,172 @@
-/* Keyboard navigation: j/k move the active row, Enter/o open it, x toggles
-   selection, c completes, s marks spam, / focuses search, Escape clears the
-   active row. Bound once at document level; the active row is tracked via a class
-   re-resolved after every fragment swap, so new rows keep working. */
+/* Keyboard shortcuts.
 
-let kbActiveRow = null;
+                  list                       open thread
+     j / k        move the focus             next / previous thread
+     Enter, o     open the row
+     r                                       reply
+     c / s        complete / spam the row    complete / spam the thread
+     x            select the row
+     /            search                     search, when the list is next to the thread
+     Esc          leave the row              close the reply, then the thread
 
-function kbRows() {
-  return Array.prototype.slice.call(document.querySelectorAll("tr[data-row-href]"));
+   The row that a shortcut works on is always the one that has the focus. Menus and dialogs
+   handle Escape themselves, before any of this. While focus is inside an email, the page
+   does not see the keys: that is a limit of the sandboxed frame. */
+
+import { closeReply, openReply, replyIsOpen } from "./reply.js";
+import { isTyping, rowLink, sideBySide, threadPanel, threadRows, workspace } from "./workspace.js";
+
+const focusedRow = () => document.activeElement?.closest("[data-thread-row]");
+
+function focusRow(row) {
+  if (row) {
+    rowLink(row).focus({ preventScroll: true });
+    row.scrollIntoView({ block: "nearest" });
+  }
 }
 
-function kbSetActive(row) {
-  if (kbActiveRow) {
-    kbActiveRow.classList.remove("kb-active");
-  }
-  kbActiveRow = row || null;
-  if (kbActiveRow) {
-    kbActiveRow.classList.add("kb-active");
-    if (typeof kbActiveRow.scrollIntoView === "function") {
-      kbActiveRow.scrollIntoView({ block: "nearest" });
+// The first form that sets this status, also from a menu that is closed.
+function transitionForm(root, status) {
+  return Array.from(root?.querySelectorAll('form[action$="/transition"]') || []).find(
+    (form) => form.querySelector("input[name=status]")?.value === status
+  );
+}
+
+function searchField() {
+  return document.querySelector("#inbox-filters input[type=search]");
+}
+
+function escapeFrom(target) {
+  if (target === searchField()) {
+    if (target.defaultValue) {
+      target.closest("form").querySelector("[data-clear-search]")?.click();
     }
+    target.value = "";
+    target.blur();
+    return true;
+  }
+  const inPanel = threadPanel()?.contains(target);
+  if (inPanel && replyIsOpen()) {
+    closeReply();
+    return true;
+  }
+  if (isTyping(target)) {
+    // A select uses Escape to close its list.
+    if (!target.closest("select")) {
+      target.blur();
+    }
+    return true;
+  }
+  return false;
+}
+
+function inThread(event) {
+  const press = (selector) => threadPanel().querySelector(selector)?.click();
+  const panel = threadPanel();
+  if ((panel.inert || panel.hasAttribute("aria-busy")) && ["r", "c", "s"].includes(event.key)) {
+    return undefined; // The last action is still being saved, or another thread is on its way.
+  }
+  switch (event.key) {
+    case "j":
+      return press("[data-next-thread]");
+    case "k":
+      return press("[data-previous-thread]");
+    case "r":
+      return openReply();
+    case "c":
+      return transitionForm(threadPanel(), "completed")?.querySelector("button").click();
+    case "s":
+      return transitionForm(threadPanel(), "spam")?.querySelector("button").click();
+    case "Escape":
+      return replyIsOpen() ? closeReply() : press("[data-close-thread]");
   }
 }
 
-export function setupKeyboardNav() {
-  document.addEventListener("keydown", (event) => {
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
-      return;
-    }
-    const target = event.target;
-    // Esc inside the search field clears and blurs it instead of only clearing
-    // the active row.
-    if (event.key === "Escape") {
-      const searchField = target.closest(".filter-inline input[type=search]");
-      if (searchField) {
-        event.preventDefault();
-        searchField.value = "";
-        searchField.blur();
-        return;
-      }
-    }
-    // Focused links, buttons and summaries keep their own Enter/Space semantics:
-    // never hijack activation keys away from interactive targets (e.g. the "Load
-    // older" link or a row-menu trigger).
-    if (target.closest("input, textarea, select, [contenteditable], dialog, details[data-row-menu], a, button, summary, [href]")) {
-      return;
-    }
-    const rows = kbRows();
-    if (!rows.length) {
-      return;
-    }
-    if (event.key === "/") {
-      const search = document.querySelector(".filter-inline input[type=search]");
-      if (search) {
-        event.preventDefault();
-        search.focus();
-      }
-      return;
-    }
-    if (event.key === "Escape") {
-      if (kbActiveRow) {
-        kbSetActive(null);
-      }
-      return;
-    }
-    const index = kbActiveRow ? rows.indexOf(kbActiveRow) : -1;
-    if (event.key === "j" || event.key === "k") {
-      event.preventDefault();
-      let next = event.key === "j" ? Math.min(index + 1, rows.length - 1) : Math.max(index - 1, 0);
-      if (index < 0 && event.key === "k") {
-        next = rows.length - 1;
-      }
-      kbSetActive(rows[next]);
-      return;
-    }
-    if (!kbActiveRow) {
-      return;
-    }
-    if (event.key === "Enter" || event.key === "o") {
-      event.preventDefault();
-      const link = kbActiveRow.querySelector("a.thread-link[href]");
-      if (link) {
-        link.click();
-      }
-      return;
-    }
-    if (event.key === "x") {
-      event.preventDefault();
-      const check = kbActiveRow.querySelector("input[data-select-thread]");
+function inList(event) {
+  const rows = threadRows();
+  const row = focusedRow();
+  // After closing a thread, moving on starts from its row.
+  const index = rows.indexOf(row || document.querySelector("[data-last-open]"));
+  switch (event.key) {
+    case "j":
+      return focusRow(rows[Math.min(index + 1, rows.length - 1)]);
+    case "k":
+      return focusRow(rows[index < 0 ? rows.length - 1 : Math.max(index - 1, 0)]);
+    case "Escape":
+      return row && document.activeElement.blur();
+    case "Enter":
+    case "o":
+      return row && rowLink(row).click();
+    case "c":
+      return transitionForm(row, "completed")?.querySelector("button").click();
+    case "s":
+      return transitionForm(row, "spam")?.querySelector("button").click();
+    case "x": {
+      const check = row?.querySelector("[data-select-thread]");
       if (check && !check.disabled) {
         check.checked = !check.checked;
         check.dispatchEvent(new Event("change", { bubbles: true }));
       }
+    }
+  }
+}
+
+const SCROLL_KEYS = ["PageDown", "PageUp", "Home", "End", "ArrowDown", "ArrowUp", " "];
+
+// Side by side the page itself does not scroll. After a page load nothing has the focus, so
+// the part that is in use gets it, and the browser scrolls that with the same key press.
+function focusScroller(event) {
+  if (document.activeElement !== document.body || !SCROLL_KEYS.includes(event.key) || !sideBySide()) {
+    return;
+  }
+  const part = workspace().dataset.view === "thread" ? "[data-thread-scroll]" : "[data-list-scroll]";
+  document.querySelector(part)?.focus({ preventScroll: true });
+}
+
+const KEYS = ["j", "k", "r", "c", "s", "x", "o", "Enter", "Escape", "/"];
+
+export function setupKeyboardNav() {
+  if (!workspace()) {
+    return;
+  }
+  document.addEventListener("keydown", focusScroller);
+  document.addEventListener("keydown", (event) => {
+    const { key, target } = event;
+    // The editor claims Escape, but does nothing with it.
+    const handled = event.defaultPrevented && !(key === "Escape" && target.closest(".reply-editor"));
+    if (handled || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || !KEYS.includes(key)) {
       return;
     }
-    if (event.key === "c" || event.key === "s") {
-      const status = event.key === "c" ? "completed" : "spam";
-      // Take the first matching transition form in the row (the ⋯ menu forms;
-      // they are equivalent to the former quick-action forms).
-      const transitionForms = kbActiveRow.querySelectorAll('form[action$="/transition"]');
-      let chosen = null;
-      transitionForms.forEach((f) => {
-        const input = f.querySelector('input[name="status"]');
-        if (input && input.value === status && !chosen) {
-          chosen = f;
-        }
-      });
-      if (chosen) {
+    if (document.querySelector("dialog[open], details[data-row-menu][open]")) {
+      return;
+    }
+    if (key === "Escape" ? escapeFrom(target) : isTyping(target)) {
+      if (key === "Escape") {
         event.preventDefault();
-        const btn = chosen.querySelector("button[type=submit]");
-        if (btn) {
-          btn.click();
-        } else {
-          // requestSubmit runs the submit event pipeline (confirm dialogs,
-          // validation); a raw submit() call would bypass them.
-          chosen.requestSubmit();
-        }
       }
+      return;
+    }
+    // Links and buttons keep their own Enter.
+    if (key === "Enter" && target.closest("a, button, summary")) {
+      return;
+    }
+    if (key === "/") {
+      const search = searchField();
+      if (search?.getClientRects().length) {
+        event.preventDefault();
+        search.focus();
+        search.select();
+      }
+      return;
+    }
+    if (event.repeat && (key === "c" || key === "s")) {
+      return; // Holding the key must not handle one thread after another.
+    }
+    event.preventDefault();
+    if (workspace().dataset.view === "thread") {
+      inThread(event);
+    } else {
+      inList(event);
     }
   });
-
-  // Re-resolve the active row after fragment swaps: re-match by thread id so the
-  // highlight survives auto-refresh swaps.
-  const resultsEl = document.querySelector("[data-inbox-results]");
-  if (resultsEl && typeof MutationObserver === "function") {
-    new MutationObserver(() => {
-      if (!kbActiveRow || !kbActiveRow.isConnected) {
-        return;
-      }
-      let fresh = null;
-      const check = kbActiveRow.querySelector("input[data-select-thread]");
-      const id = check ? check.value : null;
-      if (id) {
-        const found = document.querySelector('tr[data-row-href] input[data-select-thread][value="' + id + '"]');
-        fresh = found ? found.closest("tr[data-row-href]") : null;
-      } else {
-        // Rows without a select checkbox (completed/spam tabs) are re-matched by
-        // their row href so the highlight survives auto-refresh swaps.
-        const href = kbActiveRow.getAttribute("data-row-href");
-        if (href) {
-          fresh = kbRows().find((row) => row.getAttribute("data-row-href") === href) || null;
-        }
-      }
-      kbSetActive(fresh);
-    }).observe(resultsEl, { childList: true });
-  }
 }

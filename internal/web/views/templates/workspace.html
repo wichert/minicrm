@@ -1,0 +1,35 @@
+{{/* The workspace is one page with two views: the list at full width, or a narrow list with
+     the open thread next to it. data-view on .workspace says which one; the markup is the
+     same and threads.css decides what to show. Below 1280px only one of the two fits. */}}
+{{define "workspace_bar"}}
+<div class="ws-bar">
+  <h1 class="sr-only">Threads</h1>
+  <div class="tab-strip">
+  {{template "inbox_tabs" .}}
+  </div>
+  {{template "inbox_filter_form" .}}
+  {{/* On phones the filters move into this sheet, and the line says which ones are on. */}}
+  <div class="filter-line" data-filter-line hidden>
+    <span data-filter-summary></span>
+    <button type="button" class="text-button" data-clear-filters>Clear</button>
+  </div>
+  <dialog class="sheet filter-sheet" data-filter-sheet aria-labelledby="filter-sheet-title">
+    {{/* Safari would open the first select if that got the focus. */}}
+    <h2 id="filter-sheet-title" tabindex="-1" autofocus>Filter and sort</h2>
+    <div class="sheet-fields" data-filter-slot></div>
+    <button type="button" class="btn btn-primary" data-close-sheet>Show threads</button>
+  </dialog>
+</div>
+{{end}}
+{{define "workspace_list"}}
+<section class="ws-list" aria-label="Thread list" data-list data-pull-content>
+  <div class="ws-scroll" data-list-scroll tabindex="-1">
+  {{template "inbox_results_region" .}}
+  </div>
+  <div class="results-status">
+    {{template "inbox_results_count" .}}
+    <a class="refresh-meta" href="{{.RefreshURL}}" data-refresh-link title="Refresh the list"><span data-refresh-status aria-live="polite">Refresh</span></a>
+  </div>
+</section>
+<div class="ws-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the thread list" title="Drag to resize, double-click to reset" data-divider></div>
+{{end}}

@@ -72,6 +72,7 @@ func (s *Server) HandleGetActivity(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := views.RenderActivity(w, views.ActivityViewData{
 		Title:        "Activity",
+		Platform:     views.PlatformFor(r.UserAgent()),
 		AppName:      b.Name,
 		AppShortName: b.ShortName,
 		ActiveNav:    "settings",
@@ -185,6 +186,7 @@ func (s *Server) renderSettings(w http.ResponseWriter, r *http.Request, user sql
 	}
 	if err := views.RenderSettings(w, views.SettingsViewData{
 		Title:           "Settings",
+		Platform:        views.PlatformFor(r.UserAgent()),
 		AppName:         b.Name,
 		AppShortName:    b.ShortName,
 		Flash:           s.popFlash(r),

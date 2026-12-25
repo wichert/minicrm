@@ -10,6 +10,12 @@ Bulk spam validates each selected thread and reports individual failures while p
 
 An operator may mark a new conversation complete in one action. `CompleteFromNew` locks the thread and atomically applies the existing `new → in_progress → completed` transitions, records both events and queues the Archive moves. A failed write rolls back the whole operation; this does not add a direct state-machine transition.
 
+## Moving on to the next thread
+
+Marking the open thread as completed or as spam opens the next one in the list, so a queue can be handled without going back to it. The browser sends `next_thread_id` with the transition: the row below the open thread, or the one above when it was the last. The server opens that thread only when the operator has access to its account; otherwise, and when nothing is left, the thread closes. The notice says both what happened and that another thread is showing. A transition that is refused stays on the thread.
+
+Without `next_thread_id`, for example from the list or without JavaScript, the operator returns to where they were. Opening the next thread is recorded as a normal read of that thread.
+
 ## Waiting time
 
 Inbox waiting badges and the Needs attention queue measure when the customer last began waiting for an agent, rather than when the thread was opened. If the newest email is outbound, waiting starts at that outbound reply. If the newest email is inbound, waiting starts at the first message in the uninterrupted trailing run of inbound emails. For example, `A1 C1 C2 C3` waits from `C1`, while `C1 C2 A1 A2 C3` waits from `C3`; a single inbound or outbound message starts at its own timestamp. Equal timestamps are ordered by email ID to determine which message is newest. The `opened_at` timestamp remains the original thread-open time; waiting-time labels use the display timezone for day boundaries.
@@ -20,7 +26,7 @@ Thread details list other conversations matching the same customer email address
 
 ## Inbox filter persistence
 
-The split-view inbox keeps the most recently visited filtered queue in the user's session. Changing filters in the thread pane updates that queue, and the detail page's Back to threads and Threads navigation links return to it. A bare thread deep link does not replace the saved queue; the plain `/threads` inbox remains the canonical unfiltered URL. Only allowlisted inbox filters are retained, and filter changes stay on the thread page without redirects.
+MiniCRM keeps the most recently visited filtered queue in the user's session. Changing filters next to an open thread updates that queue, and closing the thread and the Threads navigation link return to it. A bare thread deep link does not replace the saved queue; the plain `/threads` inbox remains the canonical unfiltered URL. Only allowlisted inbox filters are retained, empty and default values are left out, and filter changes keep the open thread on screen.
 
 ## 1. Reply Linking & Threading (`internal/threading/`)
 
@@ -78,6 +84,7 @@ A thread has one draft, shared by everybody with access to its mail account. It 
 - A file is uploaded as soon as it is added (`POST /threads/{id}/draft/attachments`) and becomes part of the draft with the next save (`PUT /threads/{id}/draft`, which lists the file IDs in `attachment_ids`). Everybody who can open the thread can view it (`GET /threads/{id}/draft/attachments/{attachment}`).
 - A file that could not be uploaded stays in the form's file input and is sent along with the reply.
 - Files sent along with a reply are stored as draft attachments first. When the reply is rejected, for example because no recipient is selected, the form still contains them. This does not work when the upload as a whole exceeds the size limit.
+- The draft is saved automatically, also before another thread opens or the thread closes. **Save draft** only appears when that failed. The operator is asked before unsaved text is thrown away.
 - The limit of 20 MB applies to all files of a draft together, and is checked when saving and when sending.
 - **Reopen & Merge** moves the draft of the follow-up thread, including its files, to the original thread. It is refused when both threads have a different draft.
 
@@ -98,11 +105,11 @@ A thread has one draft, shared by everybody with access to its mail account. It 
 
 | Current State | Target State | Trigger | Side Effects |
 |---|---|---|---|
-| `new` | `in_progress` | UI **Start Progress** button (`POST /threads/{id}/transition`) **or** sending the first outbound reply on a `new` thread | Updates `threads.status = 'in_progress'`; records `status_changed` in `thread_events`. |
-| `new` | `spam` | UI **Mark as Spam** button (`POST /threads/{id}/transition`) | Updates `threads.status = 'spam'`; records `status_changed`; enqueues `move_to_junk` jobs in `imap_jobs` for all inbound emails in `INBOX`. |
-| `in_progress` | `spam` | Bulk **Mark as spam** | Records a status event and queues account-scoped Junk moves. |
+| `new` | `in_progress` | UI **Start working** button (`POST /threads/{id}/transition`) **or** sending the first outbound reply on a `new` thread | Updates `threads.status = 'in_progress'`; records `status_changed` in `thread_events`. |
+| `new` | `spam` | UI **Mark as spam** button (`POST /threads/{id}/transition`) | Updates `threads.status = 'spam'`; records `status_changed`; enqueues `move_to_junk` jobs in `imap_jobs` for all inbound emails in `INBOX`. |
+| `in_progress` | `spam` | **Mark as spam** in the thread, its row menu or the bulk bar | Records a status event and queues account-scoped Junk moves. |
 | `spam` | `in_progress` | Explicit **Not spam** recovery (`RecoverSpam`) | Atomically records the status event and queues account-scoped `restore_from_junk` jobs. It is not a normal direct transition. |
-| `in_progress` | `completed` | UI **Complete Thread** button (`POST /threads/{id}/transition`) | Updates `threads.status = 'completed'`; records `status_changed`; enqueues `move_to_archive` jobs in `imap_jobs` for all inbound emails in `INBOX`. |
+| `in_progress` | `completed` | UI **Mark complete** button (`POST /threads/{id}/transition`) | Updates `threads.status = 'completed'`; records `status_changed`; enqueues `move_to_archive` jobs in `imap_jobs` for all inbound emails in `INBOX`. |
 | `completed` | `in_progress` | UI **Reopen & Merge** button (`POST /threads/{id}/reopen-merge`) | Moves all emails & events from the follow-up thread into the `completed` thread, transitions it to `in_progress`, logs `reopen_merged`, and deletes the temporary follow-up thread. |
 | Any other | Any other | — | Rejected with `workflow.ErrInvalidTransition` (`HTTP 422`). |
 

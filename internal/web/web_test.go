@@ -914,8 +914,6 @@ func buildAccountTestServer(t *testing.T) (*web.Server, *testWebStore, http.Hand
 				srv.HandleReplyThread(w, web.WithChiParam(r, "id", strings.TrimSuffix(rest, "/reply")))
 			case strings.HasSuffix(rest, "/transition"):
 				srv.HandleTransitionThread(w, web.WithChiParam(r, "id", strings.TrimSuffix(rest, "/transition")))
-			case strings.HasSuffix(rest, "/list"):
-				srv.HandleThreadList(w, web.WithChiParam(r, "id", strings.TrimSuffix(rest, "/list")))
 			default:
 				srv.HandleViewThread(w, web.WithChiParam(r, "id", rest))
 			}
@@ -1279,14 +1277,13 @@ func TestThreadDetailSemanticsAndNoInlineStyles(t *testing.T) {
 		`data-confirm=`,
 		`>Unassigned<`,
 		`data-auto-submit`,
-		`>Assign to me<`,
+		`>Admin User (me)</option>`,
 		`Back to threads`,
-		`<details class="card message message-inbound" open>`,
+		`<details class="message message-inbound" data-email="` + emailID.String() + `" open>`,
 		`sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"`,
-		`From</dt><dd>Customer Support &lt;support@example.com&gt;`,
-		`reply-context-details`,
-		`data-open-reply-sheet`,
-		`data-close-reply-sheet`,
+		`From <strong>Customer Support</strong> <span class="wide-only">&lt;support@example.com&gt;</span>`,
+		`data-open-reply`,
+		`data-close-reply`,
 		`>Customer<`,
 	} {
 		if !strings.Contains(body, want) {
@@ -1377,13 +1374,12 @@ func TestInboxCompactChromeFiltersAndRefreshFragment(t *testing.T) {
 	if strings.Contains(body, `>Search</button>`) {
 		t.Fatalf("inbox must not render a dedicated Search button: %s", body)
 	}
-	// The results count moved next to the tab strip.
-	if !strings.Contains(body, `class="inbox-toolbar" data-inbox-toolbar`) || !strings.Contains(body, `class="results-count"`) {
-		t.Fatalf("expected the results area in the tab strip: %s", body)
+	if !strings.Contains(body, `class="results-count"`) {
+		t.Fatalf("expected the number of results: %s", body)
 	}
-	// The customer email stays out of the list, in the title attribute only.
-	if strings.Contains(body, ">lena@client.example<") {
-		t.Fatalf("inbox rows must not print the customer email: %s", body)
+	// Without the email, customers who do not send a name all look the same.
+	if !strings.Contains(body, ">lena@client.example<") {
+		t.Fatalf("a customer without a name must be listed by email: %s", body)
 	}
 	if !strings.Contains(body, `title="lena@client.example"`) {
 		t.Fatalf("expected the customer email in the row title: %s", body)
@@ -1581,7 +1577,7 @@ func TestInboxStatusTabsKeepOverflowAndKeyboardAffordances(t *testing.T) {
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/threads?status=spam", nil))
 	body := rec.Body.String()
-	for _, want := range []string{`data-tab-strip`, `aria-label="Thread status"`, `aria-current="true"><span>Spam</span>`} {
+	for _, want := range []string{`class="tabs-main"`, `aria-label="Thread status"`, `aria-current="true"><span>Spam</span>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("inbox is missing %q", want)
 		}
@@ -1796,7 +1792,7 @@ func TestReplyValidationErrorRenderedOnceNextToField(t *testing.T) {
 	if got := strings.Count(body, message); got != 1 {
 		t.Fatalf("expected the reply error exactly once, got %d: %s", got, body)
 	}
-	replyCard := strings.Index(body, `class="card reply-card"`)
+	replyCard := strings.Index(body, `class="reply-card"`)
 	errorIndex := strings.Index(body, message)
 	if replyCard < 0 || errorIndex < replyCard {
 		t.Fatalf("expected the reply error inside the reply card: %s", body)
@@ -2172,13 +2168,13 @@ func TestQueueCompleteRowAndBulkComplete(t *testing.T) {
 		`aria-label="Complete Bulk new item"`,
 		`aria-label="Complete Bulk progress item"`,
 		`formaction="/threads/bulk-complete"`,
-		`>Complete selected<`,
+		`>Complete<span class="wide-only"> selected</span><`,
 	} {
 		if !strings.Contains(listBody, want) {
 			t.Fatalf("queue missing %q: %s", want, listBody)
 		}
 	}
-	if !strings.Contains(listBody, `<th scope="col">Thread</th>`) {
+	if !strings.Contains(listBody, `<th scope="col" role="columnheader">Thread</th>`) {
 		t.Fatalf("expected a Thread column in the inbox header: %s", listBody)
 	}
 	// Account and assignee live in the merged metadata line under the subject, not
@@ -2757,9 +2753,6 @@ func TestThreadDetailBackURLAndRefreshControls(t *testing.T) {
 			t.Fatalf("expected detail navigation to preserve filter query %q, got: %s", want, detailHTML)
 		}
 	}
-	if !strings.Contains(detailHTML, `href="/threads/`+threadID.String()+`">Refresh</a>`) {
-		t.Fatalf("expected Refresh button on thread detail page")
-	}
 
 	// Cross-origin Referer must be ignored and fall back to /threads
 	reqEvil := httptest.NewRequest(http.MethodGet, "/threads/"+threadID.String(), nil)
@@ -2907,7 +2900,7 @@ func TestSettingsAttentionAgeDaysRange(t *testing.T) {
 // tag counts: hidden return_to inputs and the Refresh button embed the refresh URL, which
 // carries the same before/id params.
 func findAttentionBeforeLink(body string) []string {
-	return regexp.MustCompile(`<a class="btn btn-secondary" href="(/threads\?[^"]*)">Load older</a>`).FindStringSubmatch(body)
+	return regexp.MustCompile(`<a class="btn btn-secondary"[^>]* href="(/threads\?[^"]*)">Load older</a>`).FindStringSubmatch(body)
 }
 
 func TestNeedsAttentionPagination(t *testing.T) {
@@ -3196,40 +3189,33 @@ func TestReplySendsExactlyOneAppendToSentJob(t *testing.T) {
 	}
 }
 
-func TestReplyContextDetailsRenderOpenForDesktopParity(t *testing.T) {
+// The reply starts closed, and open when the server has something to say about it.
+func TestReplyOpensWithItsErrors(t *testing.T) {
 	_, store, router, _, _ := buildAccountTestServer(t)
 	threadID := uuid.New()
 	store.threads[threadID] = sqlc.Thread{
 		ID: threadID, AccountID: "support", Status: sqlc.ThreadStatusNew, CustomerName: "Bob", CustomerEmail: "bob@customer.example",
 		LastMessageAt: time.Now().UTC(),
 	}
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/threads/"+threadID.String(), nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
-	}
-	body := rec.Body.String()
-	if !strings.Contains(body, `<details class="reply-context-details" open>`) {
-		t.Fatalf("expected reply-context-details rendered open: %s", body)
-	}
-	// Draft textarea must survive a rejected send (sheet open/close keeps the card mounted).
-	form := url.Values{"body_text": {"   "}}
-	req := httptest.NewRequest(http.MethodPost, "/threads/"+threadID.String()+"/reply", strings.NewReader(form.Encode()))
+	path := "/threads/" + threadID.String()
+	body := getPage(t, router, path)
+	wantAll(t, "thread", body, `class="reply-card"`, `data-open-reply aria-controls="reply-card" aria-expanded="false"`)
+	wantNone(t, "thread", body, "data-reply-open")
+
+	req := httptest.NewRequest(http.MethodPost, path+"/reply", strings.NewReader(url.Values{"body_text": {"   "}}.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec2 := httptest.NewRecorder()
-	router.ServeHTTP(rec2, req)
-	if rec2.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("expected 422, got %d", rec2.Code)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422, got %d", rec.Code)
 	}
-	if !strings.Contains(rec2.Body.String(), `class="card reply-card"`) {
-		t.Fatalf("expected reply card still rendered after failed send: %s", rec2.Body.String())
-	}
+	wantAll(t, "rejected reply", rec.Body.String(), `class="reply-card"`, "data-reply data-reply-open", `aria-expanded="true"`)
 }
 
 // W-rows: the pane's compact age must reuse ThreadAgeBadge's buckets — it is a
 // pure label shortener over the badge's own output, never a second bucketing
 // implementation, so the two can never disagree about how old a thread is.
-func TestPaneAgeLabelShortensThreadAgeBadgeBuckets(t *testing.T) {
+func TestShortAgeShortensThreadAgeBadgeBuckets(t *testing.T) {
 	now := time.Date(2026, 10, 29, 0, 30, 0, 0, time.UTC)
 	// Feed every label ThreadAgeBadge can produce (plus unexpected passthroughs)
 	// through the compact helper and check the pane's label keeps the bucket.
@@ -3241,13 +3227,14 @@ func TestPaneAgeLabelShortensThreadAgeBadgeBuckets(t *testing.T) {
 		{"minutes lose the waiting prefix", "Waiting 12m", "12m"},
 		{"hours lose the waiting prefix", "Waiting 5h", "5h"},
 		{"days lose the waiting prefix", "Waiting 3d", "3d"},
-		{"unknown labels pass through unchanged", "???", "???"},
+		{"relative ages lose the ago suffix", "3d ago", "3d"},
+		{"just now is shortened", "Just now", "now"},
 		{"unexpected labels pass through unchanged", "???", "???"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := views.PaneAgeLabel(tc.waitLabel); got != tc.want {
-				t.Fatalf("PaneAgeLabel(%q) = %q, want %q", tc.waitLabel, got, tc.want)
+			if got := views.ShortAge(tc.waitLabel); got != tc.want {
+				t.Fatalf("ShortAge(%q) = %q, want %q", tc.waitLabel, got, tc.want)
 			}
 		})
 	}
@@ -3255,7 +3242,7 @@ func TestPaneAgeLabelShortensThreadAgeBadgeBuckets(t *testing.T) {
 	// for a 2-day-old thread must match the badge's own bucket, not a recompute.
 	waitSince := time.Date(2026, 10, 27, 10, 0, 0, 0, time.UTC)
 	label, _ := views.ThreadAgeBadge(sqlc.ThreadStatusNew, waitSince, now, "UTC")
-	compact := views.PaneAgeLabel(label)
+	compact := views.ShortAge(label)
 	if compact != strings.TrimPrefix(label, "Waiting ") {
 		t.Fatalf("pane label %q does not shorten badge label %q", compact, label)
 	}

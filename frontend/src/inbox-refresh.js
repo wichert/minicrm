@@ -14,13 +14,16 @@
    unsafe-eval, so such a filter would be blocked. Gating in htmx:beforeRequest
    is eval-free and identical in effect. */
 
-import { resultsContainer, rerenderSelection, setupBulkForm } from "./selection.js";
+import { currentBulkForm, resultsContainer, rerenderSelection, setupBulkForm } from "./selection.js";
 import { setupRowLinks, setupRowMenus } from "./rows.js";
-import { setupTabStrips } from "./tabs.js";
+import { replyIsOpen } from "./reply.js";
+import { isPhone, markCurrentRow, rowLink, sideBySide, threadPanel, threadRow, threadRows, workspace } from "./workspace.js";
+import { errorText, showNotice, showSessionExpired } from "./chrome.js";
 
-export function hasPendingInlineEdit(doc = document, ignoreSelect) {
+export function hasPendingInlineEdit(doc = document) {
   const active = doc.activeElement;
-  if (!active || active === ignoreSelect) {
+  // The open thread is not part of the list: writing a reply does not stop its refresh.
+  if (!active || threadPanel(doc)?.contains(active)) {
     return false;
   }
   const tag = active.tagName;
@@ -38,13 +41,14 @@ export function hasPendingInlineEdit(doc = document, ignoreSelect) {
 }
 
 /* A swap must never destroy work in progress. Pause while the tab is hidden,
-   text is selected, a row menu or confirm dialog is open, any thread checkbox is
-   checked, focus is inside the results region, or an inline edit is dirty. */
-export function isPaused(doc = document, win = window, ignoreSelect) {
+   text is selected, a row menu or a dialog is open, threads are being selected, a control in the results region has the focus, or an inline edit is dirty. The
+   link of a row is not work in progress: it gets the focus back after the swap. */
+export function isPaused(doc = document, win = window) {
   if (doc.visibilityState === "hidden") {
     return true;
   }
-  if (win.getSelection && String(win.getSelection())) {
+  const selection = win.getSelection && win.getSelection();
+  if (selection && String(selection) && !threadPanel(doc)?.contains(selection.anchorNode)) {
     return true;
   }
   if (doc.querySelector("details[data-row-menu][open]")) {
@@ -53,15 +57,15 @@ export function isPaused(doc = document, win = window, ignoreSelect) {
   if (doc.querySelector("dialog[open]")) {
     return true;
   }
-  if (doc.querySelector("[data-select-thread]:checked")) {
+  if (doc.querySelector("[data-select-thread]:checked") || (isPhone() && doc.querySelector("[data-selection-mode]"))) {
     return true;
   }
   const results = resultsContainer();
   // Never yank the DOM out from under a focused row action or menu trigger.
-  if (results && results.contains(doc.activeElement)) {
+  if (results && results.contains(doc.activeElement) && !doc.activeElement.matches("a.thread-link")) {
     return true;
   }
-  return hasPendingInlineEdit(doc, ignoreSelect);
+  return hasPendingInlineEdit(doc);
 }
 
 export function checkedThreadIDs(doc = document) {
@@ -81,7 +85,56 @@ export function formatAgo(ms) {
   return "Updated " + hours + "h ago";
 }
 
-export function setupInboxAutoRefresh() {
+// Why the region itself asks for a list: "poll" waits for a good moment, "refresh" does not,
+// and "new" is another list.
+let reason = "poll";
+let loading = 0; // Requests for the list that are running.
+let again = false;
+
+/* Loads the list again, unless that would destroy work in progress. After an action the
+   list is known to be out of date, so then force skips that check. An answer that is still
+   on its way may be from before the action, so then the list loads once more after it. */
+export function refreshList({ force = false } = {}) {
+  const region = resultsContainer();
+  if (!region || !window.htmx || (!force && isPaused())) {
+    return false;
+  }
+  if (force && loading > 0) {
+    again = true;
+    return true;
+  }
+  reason = force ? "refresh" : "poll";
+  window.htmx.trigger(region, "refresh");
+  reason = "poll";
+  return true;
+}
+
+/* Loads another list, for example after Back. It takes the place of any request that is
+   running: those belong to the filters that are no longer wanted. */
+export function replaceList(url) {
+  const region = resultsContainer();
+  if (!region || !window.htmx) {
+    return;
+  }
+  again = false;
+  window.htmx.trigger(region, "htmx:abort");
+  reason = "new";
+  window.htmx.ajax("GET", url, { source: region, target: region, swap: "outerHTML" });
+  reason = "poll";
+}
+
+// The thread whose row holds the element.
+const threadOf = (element) => element?.closest("[data-thread-row]")?.dataset.threadRow;
+
+// A tab, filter, search or page starts at the top. A refresh stays where it is.
+function scrollToTop() {
+  document.querySelector("[data-list-scroll]").scrollTop = 0;
+  if (!sideBySide() && workspace().dataset.view === "list") {
+    window.scrollTo(0, 0);
+  }
+}
+
+export function setupInboxAutoRefresh(onChange = () => {}) {
   const results = resultsContainer();
   const statusEl = document.querySelector("[data-refresh-status]");
   const refreshLink = document.querySelector("[data-refresh-link]");
@@ -92,14 +145,15 @@ export function setupInboxAutoRefresh() {
   let lastLoadedAt = Date.now();
   let selectionMode = null;
   let pendingSelection = null;
-
-  // The split pane shows a quiet "Refresh" affordance and no age label: the list
-  // refreshes itself and a ticking "Updated just now" beside a queue the user is
-  // reading is noise, not information.
-  const statusInSplitPane = Boolean(statusEl && statusEl.closest("[data-split-list]"));
+  let tabHadFocus = false;
+  let listHadFocus = false;
+  let focusedThread = null;
+  let lastOpen = null;
+  let newList = false; // The operator asked for another list, instead of a refresh.
+  let afterAction = false; // Something was done, which can move a thread in the list.
 
   function paintStatus() {
-    if (!statusEl || statusInSplitPane) {
+    if (!statusEl) {
       return;
     }
     statusEl.textContent = formatAgo(Date.now() - lastLoadedAt);
@@ -114,9 +168,6 @@ export function setupInboxAutoRefresh() {
     if (!region) {
       return;
     }
-    if (selectionMode) {
-      region.setAttribute("data-selection-mode", selectionMode);
-    }
     const selected = pendingSelection;
     pendingSelection = null;
     if (selected && selected.length) {
@@ -130,24 +181,27 @@ export function setupInboxAutoRefresh() {
     setupRowLinks(region);
     setupRowMenus(region);
     setupBulkForm(region);
-    setupTabStrips(document.querySelector(".inbox-toolbar"));
+    // Another list can have none of the threads that were selected; then selecting is over.
+    if (selectionMode && currentBulkForm() && (!newList || region.querySelector("[data-select-thread]:checked"))) {
+      region.setAttribute("data-selection-mode", selectionMode);
+    }
+    markCurrentRow();
+    threadRow(lastOpen)?.setAttribute("data-last-open", "");
+    if (newList) {
+      scrollToTop();
+    } else if (afterAction && sideBySide()) {
+      threadRow(threadPanel()?.dataset.threadId)?.scrollIntoView({ block: "nearest" });
+    }
+    if (listHadFocus && !document.activeElement?.matches("a, button, input, select, textarea, [contenteditable]")) {
+      // Never another row than before: a shortcut would then act on the wrong thread.
+      const row = newList ? threadRows()[0] : threadRow(focusedThread);
+      (row ? rowLink(row) : document.getElementById("main-content"))?.focus({ preventScroll: true });
+    }
     rerenderSelection();
+    onChange();
   }
 
-  // Explicit refresh (Refresh link, pageshow, pull-to-refresh) asks htmx to re-run
-  // the region's own hx-get. Without JS the link is a plain anchor.
-  function trigger(refreshTarget) {
-    const region = refreshTarget || resultsContainer();
-    if (!region || !window.htmx) {
-      return false;
-    }
-    if (isPaused()) {
-      return false;
-    }
-    window.htmx.trigger(region, "refresh");
-    return true;
-  }
-  refresh.trigger = trigger;
+  refresh.trigger = refreshList;
   refresh.repaint = paintStatus;
 
   if (window.htmx) {
@@ -162,11 +216,8 @@ export function setupInboxAutoRefresh() {
         return;
       }
       const target = detail.target;
-      const targetSelector = elt.getAttribute("hx-target");
       if (
-        target !== region &&
-        targetSelector !== "#split-inbox-results-region" &&
-        !(elt === region || region.contains(elt))
+        target !== region && elt !== region
       ) {
         return;
       }
@@ -178,26 +229,71 @@ export function setupInboxAutoRefresh() {
           menu.open = false;
         }
       }
-      // A filter's own htmx request is the action that consumes its selection;
-      // its focused select is not pending inline work for a background refresh.
-      const filterSelect = elt.tagName === "SELECT" && elt.hasAttribute("hx-get") ? elt : null;
-      if (isPaused(document, window, filterSelect)) {
+      // Only a refresh in the background waits. Whoever changes a filter, a tab or the
+      // page wants the list to change.
+      if (elt === region ? reason === "poll" && isPaused() : document.querySelector("dialog[open]:not([data-filter-sheet])")) {
         event.preventDefault();
         return;
       }
-      // Capture the selection and selection mode before the region is replaced:
-      // htmx swaps the element's subtree wholesale, so this is the only chance.
+      newList = elt !== region || reason === "new";
+      afterAction = reason === "refresh";
+      tabHadFocus = Boolean(document.activeElement?.closest("#inbox-tabs"));
+    });
+    // As late as possible: the focus and the selection can change while the list loads.
+    document.body.addEventListener("htmx:beforeSwap", (event) => {
+      const region = resultsContainer();
+      if (event.detail.target !== region) {
+        return;
+      }
       pendingSelection = checkedThreadIDs();
       selectionMode = region.getAttribute("data-selection-mode");
+      listHadFocus = region.contains(document.activeElement);
+      focusedThread = threadOf(document.activeElement);
+      lastOpen = threadOf(region.querySelector("[data-last-open]"));
     });
+    const isList = (event) => event.detail.target?.matches?.("[data-inbox-results]");
+    document.body.addEventListener("htmx:beforeSend", (event) => {
+      loading += isList(event) ? 1 : 0;
+    });
+    document.body.addEventListener("htmx:afterRequest", (event) => {
+      loading = Math.max(0, loading - (isList(event) ? 1 : 0));
+      if (again && loading === 0) {
+        again = false;
+        setTimeout(() => refreshList({ force: true }), 0); // htmx finishes this request first.
+      }
+    });
+    const failed = (event) => {
+      if (event.detail.target !== resultsContainer()) {
+        return;
+      }
+      if (event.detail.xhr?.status === 401) {
+        showSessionExpired();
+      } else if (newList) {
+        const answer = new DOMParser().parseFromString(event.detail.xhr?.responseText || "", "text/html");
+        const message = errorText(answer) || "The list could not be loaded. Check your connection and try again.";
+        showNotice({ kind: "error", message });
+        // The address and the filters may already be those of the list that did not come.
+        onChange({ failed: true });
+      }
+    };
+    document.body.addEventListener("htmx:responseError", failed);
+    document.body.addEventListener("htmx:sendError", failed);
+    // detail.target is the old region, which is no longer on the page. The event itself
+    // comes from every element that was put in, so also from the new region.
     document.body.addEventListener("htmx:afterSwap", (event) => {
-      const region = resultsContainer();
-      if (!region || !event.detail || event.detail.target !== region) {
+      if (event.target !== resultsContainer()) {
         return;
       }
       lastLoadedAt = Date.now();
       paintStatus();
       restoreSelection();
+    });
+    // The tabs are replaced after the list, and their focus would be lost.
+    document.body.addEventListener("htmx:afterSettle", () => {
+      if (tabHadFocus && document.activeElement === document.body) {
+        tabHadFocus = false;
+        document.querySelector("#inbox-tabs .tabs-main > .tab[aria-current], #inbox-tabs [data-active-more] > summary")?.focus();
+      }
     });
   }
 
@@ -206,15 +302,21 @@ export function setupInboxAutoRefresh() {
       if (!window.htmx) {
         return; // no hypermedia layer: let the anchor navigate
       }
-      // Pane links issue their own hx-get so htmx can show its request
-      // indicator. The target's beforeRequest gate below still honors pauses.
-      if (refreshLink.hasAttribute("hx-get")) {
-        return;
-      }
       event.preventDefault();
-      trigger();
+      refreshList();
     });
   }
+  setupSearch();
+  // htmx takes every click on these links, also one that asks for a new browser tab.
+  document.addEventListener(
+    "click",
+    (event) => {
+      if ((event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) && event.target.closest("a[hx-get]")) {
+        event.stopPropagation();
+      }
+    },
+    true
+  );
 
   paintStatus();
   // The 60s poll itself is htmx's (hx-trigger="every 60s" in the markup); this
@@ -227,11 +329,32 @@ export function setupInboxAutoRefresh() {
   });
   // A restored back/forward cache entry revalidates the list once.
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted && !isPaused()) {
-      trigger();
+    if (event.persisted) {
+      refreshList();
     }
   });
   return refresh;
+}
+
+// The search field keeps what was typed, so tell what was searched for from what is new.
+function setupSearch() {
+  const form = document.getElementById("inbox-filters");
+  const field = form?.querySelector("input[type=search]");
+  if (!field || !window.htmx) {
+    return;
+  }
+  form.addEventListener("submit", () => {
+    field.defaultValue = field.value;
+    if (window.matchMedia?.("(pointer: coarse)").matches) {
+      field.blur(); // Puts the on-screen keyboard away.
+    }
+  });
+  form.querySelector("[data-clear-search]")?.addEventListener("click", (event) => {
+    event.preventDefault();
+    field.value = "";
+    form.requestSubmit();
+    field.focus();
+  });
 }
 
 /* Pull-to-refresh on touch devices, on top of the browser's own overscroll
@@ -239,8 +362,9 @@ export function setupInboxAutoRefresh() {
    engages at the very top of the document, ignores gestures that start in a
    paused context, and never fires while a refresh is already in flight.
 
-   Only the content below the navbar (main[data-pull-content]) moves. The navbar
-   itself is never transformed, so it stays put while the gap below it opens up.
+   Only what is marked with data-pull-content moves: the list, or the open thread below
+   its bar. The bars at the top are never transformed, so they stay put while the gap
+   below them opens up.
    The indicator lives inside <header> and is placed in CSS paint space
    (position: absolute; top: 100%), so it never needs measuring here: during
    iOS rubber-band overscroll the document paints shifted while all layout
@@ -259,7 +383,7 @@ export function setupPullToRefresh(refresh) {
   // results-status line is hidden below 768px, so the gesture would otherwise be
   // invisible on a phone. Move only the content below the navbar.
   const indicator = document.querySelector("[data-pull-indicator]");
-  const content = document.querySelector("[data-pull-content]");
+  let content = []; // What moves; opening a thread replaces it.
   let startY = null;
   let pulled = 0;
   const threshold = 70;
@@ -283,26 +407,30 @@ export function setupPullToRefresh(refresh) {
   }
 
   function resetContent(animate = true) {
-    if (!content) {
-      return;
-    }
     clearTimeout(resetTimer);
-    content.style.transition = animate ? "transform 180ms ease-out" : "none";
-    content.style.transform = "translateY(0)";
-    if (!animate) {
-      content.style.removeProperty("transition");
-      content.style.removeProperty("transform");
+    const clean = () => {
+      content.forEach(({ style }) => {
+        style.removeProperty("transition");
+        style.removeProperty("transform");
+      });
+    };
+    // A transform also moves what is fixed to the screen, such as the buttons for the selected
+    // threads: they would be gone before the click that follows this touch.
+    if (!animate || !content.some(({ style }) => style.transform)) {
+      clean();
       return;
     }
-    resetTimer = setTimeout(() => {
-      content.style.removeProperty("transition");
-      content.style.removeProperty("transform");
-      resetTimer = null;
-    }, 200);
+    content.forEach(({ style }) => {
+      style.transition = "transform 180ms ease-out";
+      style.transform = "translateY(0)";
+    });
+    resetTimer = setTimeout(clean, 200);
   }
 
   function pausedContext() {
-    return Boolean(document.querySelector("dialog[open], details[data-row-menu][open]"));
+    return Boolean(
+      document.querySelector("dialog[open], details[data-row-menu][open], [data-selection-mode]") || (isPhone() && replyIsOpen())
+    );
   }
 
   if (window.htmx) {
@@ -321,6 +449,8 @@ export function setupPullToRefresh(refresh) {
         startY = null;
         return;
       }
+      resetContent(false);
+      content = Array.from(document.querySelectorAll("[data-pull-content]"));
       startY = event.touches[0].clientY;
       pulled = 0;
     },
@@ -335,11 +465,11 @@ export function setupPullToRefresh(refresh) {
       }
       pulled = event.touches[0].clientY - startY;
       if (pulled > 0 && window.scrollY === 0 && !pausedContext()) {
-        if (content) {
-          clearTimeout(resetTimer);
-          content.style.transition = "none";
-          content.style.transform = pullTransform(pulled);
-        }
+        clearTimeout(resetTimer);
+        content.forEach(({ style }) => {
+          style.transition = "none";
+          style.transform = pullTransform(pulled);
+        });
         showPull(pulled >= threshold ? "Release to refresh" : "Pull to refresh");
       }
     },

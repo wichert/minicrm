@@ -264,4 +264,82 @@ describe("createDraftAutoSaver", () => {
     expect(discarded).toHaveBeenCalled();
     expect(parts.field.value).toBe("");
   });
+
+  describe("before leaving", () => {
+    const draft = { revision: "1", body: "", formatting: "markdown" };
+
+    it("has nothing to do without changes", async () => {
+      const { saver, puts } = await bound(makeForm(), draft);
+      expect(await saver.flush()).toBe(true);
+      expect(puts()).toEqual([]);
+    });
+
+    it("saves right away instead of after the typing delay", async () => {
+      const parts = makeForm();
+      const { saver, puts } = await bound(parts, draft);
+      parts.field.value = "Hello";
+      expect(await saver.flush()).toBe(true);
+      expect(puts().map((put) => put.body)).toEqual(["Hello"]);
+    });
+
+    it("also saves what was typed during a save that is running", async () => {
+      const parts = makeForm();
+      const { saver, puts } = await bound(parts, draft);
+      parts.field.value = "Hello";
+      saver.save(false);
+      parts.field.value = "Hello Ann";
+      expect(await saver.flush()).toBe(true);
+      expect(puts().map((put) => put.body)).toEqual(["Hello", "Hello Ann"]);
+    });
+
+    it("waits for an upload that is running", async () => {
+      const parts = makeForm();
+      const { saver, puts } = await bound(parts, draft);
+      parts.form.insertAdjacentHTML("beforeend", "<span data-uploading></span>");
+      let done = false;
+      const flushing = saver.flush().finally(() => (done = true));
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(done).toBe(false);
+      parts.form.querySelector("[data-uploading]").remove();
+      attach(parts.form, "file-1");
+      expect(await flushing).toBe(true);
+      expect(puts().at(-1).attachment_ids).toEqual(["file-1"]);
+    });
+
+    it("reports a file that was not uploaded", async () => {
+      const parts = makeForm();
+      const { saver } = await bound(parts, draft);
+      const input = document.createElement("input");
+      input.type = "file";
+      Object.defineProperty(input, "files", { value: [new File(["x"], "a.txt")] });
+      parts.form.append(input);
+      expect(await saver.flush()).toBe(false);
+    });
+
+    it.each([
+      ["a conflict", () => jsonResponse({}, 409), true],
+      ["no connection", () => Promise.reject(new TypeError("offline")), false],
+    ])("reports %s, and offers to save by hand only when that can help", async (_, onPut, hidden) => {
+      const parts = makeForm();
+      const button = parts.form.querySelector("[data-save-draft]");
+      const saver = createDraftAutoSaver({ ...parts, fetchImpl: routedFetch({ onGet: () => jsonResponse(draft), onPut }), ...fakeTimers() });
+      saver.bind();
+      await vi.waitFor(() => expect(saver.state.initialized).toBe(true));
+      parts.field.value = "Hello";
+      expect(await saver.flush()).toBe(false);
+      expect(button.hidden).toBe(hidden);
+      expect(parts.field.value).toBe("Hello");
+    });
+
+    it("does not save a reply that is being sent, and does again when that failed", async () => {
+      const parts = makeForm({ body: "Hello" });
+      const { saver, timers, puts } = await bound(parts, draft);
+      saver.onSubmit(new Event("submit"));
+      expect(await saver.flush()).toBe(true);
+      expect(puts()).toEqual([]);
+      parts.form.dispatchEvent(new Event("submitfailed"));
+      timers.runAll();
+      await vi.waitFor(() => expect(puts().map((put) => put.body)).toEqual(["Hello"]));
+    });
+  });
 });

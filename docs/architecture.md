@@ -125,23 +125,62 @@ frontend/                       # Frontend sources & toolchain (not served; buil
 
 The UI is **server-rendered HTML with progressive enhancement**. There is no SPA, no client-side router, and no JSON API for page data: every route returns HTML, and every interactive control degrades to a plain form or link.
 
-**Template layer (`internal/web/views/`).** View models and template funcs live in `views.go`; markup lives in `internal/web/views/templates/*.html`, embedded with `//go:embed templates/*.html`. `mustTemplates` concatenates the named files into one `html/template` set per page (deliberately not `ParseFS`, which would make each file an associated template and break the page skeleton). Pages are composed from shared partials — `layout_header.html` / `layout_footer.html`, `inbox_table.html`, `inbox_filter_form.html`, `inbox_tabs.html`, `inbox_results.html`, `settings_audit_table.html` — so the inbox and the split detail pane render the list from a single definition.
+**Template layer (`internal/web/views/`).** View models and template funcs live in `views.go`; markup lives in `internal/web/views/templates/*.html`, embedded with `//go:embed templates/*.html`. `mustTemplates` concatenates the named files into one `html/template` set per page (deliberately not `ParseFS`, which would make each file an associated template and break the page skeleton). Pages are composed from shared partials.
 
-**Hypermedia layer (htmx 2.0.4).** htmx is a vendored static file (`internal/web/static/htmx.min.js`, SHA-256 pinned in `static/vendor/README.md`), not a build dependency. It owns exactly two behaviours:
+**Workspace.** `/threads` and `/threads/{id}` are the same page in two views: `<div class="workspace" data-view="list|thread">` with the bar (tabs and filters), the list (`workspace.html`) and the open thread (`thread_panel.html`). The markup is identical in both views; `static/threads.css` decides what to show from `data-view` and the width of the window. From 1280px the list and the thread sit side by side and scroll separately, with a divider between them (`divider.js`, 320 to 560px, remembered in `localStorage`); below that only one of them shows and the page scrolls. The list always loads and polls `/threads?<filters>`, also next to a thread. Every row contains everything, and CSS shows it as one line or two. `?nolist=1`, or a list that cannot be loaded, leaves the thread on its own.
 
-1. **List region swaps.** The results region carries its own polling contract:
-   ```html
-   <div data-inbox-results id="inbox-results-region"
-        hx-get="/threads?..." hx-trigger="every 60s, refresh from:body"
-        hx-target="this" hx-swap="outerHTML" hx-push-url="false">
-   ```
-   The fragment response is the region plus out-of-band replacements for the results count and the status tab strip, which live in the toolbar outside the swapped element.
-2. **Filter selects.** They submit with `hx-get`/`hx-include="closest form"`/`hx-push-url="true"`; the plain `<form method="get">` and its `<noscript>` submit button remain, so filtering works without JS.
+**Phones.** Up to 768px `static/phone.css` comes on top, with the same markup: a compact header, a bar with **Mark complete** and **Reply** at the bottom, and a reply that fills the screen. Menus, filters and questions are sheets: modal `<dialog>` elements, so the browser keeps the focus inside and the rest of the page inert. `menu.js` fills a menu from the forms, links and selects that wide screens show, and operates those, so an action exists only once. The filter sheet borrows the selects of the filter form while it is open. Rules that need `phone.js` start with `html.js`; without JavaScript a phone gets the ordinary navigation, filters and forms. `static/early.js` sets that class before the first paint.
 
-Mutating actions (transition, assign, reopen & merge, reply, bulk actions) stay ordinary `POST` forms with redirect-with-flash — server-side redirects, the `data-confirm` `<dialog>` flow, and CSRF protection all keep working unchanged.
+There are two looks. `views.PlatformFor` picks one from the User-Agent, `ios` for Apple devices and otherwise `android`, and every page carries it as `<html data-platform>`. Pages are sent with `no-store` and the service worker does not keep them, so a page cannot reach the wrong device. The look is only CSS for narrow windows: the rules in `phone.css` are Android's, and those at its end have the differences for iPhones. There, the title starts large and shrinks after scrolling (`data-scrolled`, set by `phone.js`); the header is fixed and the room above the list constant, so the list does not move. An iPhone may only read the color of its status bar when the app is added to the Home Screen, so an installed app may have to be added again after a change of that.
 
-**CSP constraint.** `script-src 'self'` forbids inline script and `eval`. htmx compiles trigger *filters* (`every 60s [cond]`) with `new Function`, so triggers are unconditional and behavioural gating is done in a `htmx:beforeRequest` listener that calls `event.preventDefault()` (see `frontend/src/inbox-refresh.js`, `isPaused()`). `htmx.config.allowEval` therefore stays at its default `false`.
+**The list: htmx 2.0.4.** htmx is a vendored static file (`internal/web/static/htmx.min.js`, SHA-256 pinned in `static/vendor/README.md`), not a build dependency. It replaces the list and nothing else:
 
-**JavaScript layer (`frontend/src/` → `internal/web/static/app.js`).** Written as ES modules and bundled/minified by `esbuild` (`cd frontend && npm run build`). The bundle is committed and CI fails if it is stale. Modules: `inbox-refresh.js` (pause logic, selection restore across swaps, pull-to-refresh), `draft.js` (reply draft autosave with revision/409 conflict handling), `selection.js` (bulk selection), `rows.js`, `tabs.js`, `chrome.js`, `frames.js` (sandboxed email iframe sizing), `split-pane.js`, `keys.js` (keyboard navigation), `reply.js` (reply sheet). `draft.js` is unit-tested with vitest + jsdom; see [`docs/testing.md`](./testing.md).
+```html
+<div data-inbox-results id="inbox-results-region"
+     hx-get="/threads?..." hx-trigger="every 60s, refresh from:body"
+     hx-target="this" hx-swap="outerHTML" hx-sync="this:drop">
+```
+
+The tabs, the selects, the search form and **Load older** request the same fragment. The answer is the region plus out-of-band replacements for what lives outside it: the results count, the status tabs and the hidden status field of the filter form. Without JavaScript they are plain links and a plain `<form method="get">` with a `<noscript>` submit button.
+
+**The open thread: `route.js`.** With `HX-Request: true`, `GET /threads/{id}` answers with `<title>`, the panel and the notice (`thread_panel_fragment`) instead of the whole page. Access checks and audit logging are the same. An error comes back in the shape of a panel too, and an expired session as `401`, because the page may hold unsent text and must not navigate by itself. `route.js` puts the parts in place and owns the browser history:
+
+| Action | History |
+|---|---|
+| Open a thread from the list | push `/threads/{id}?<filters>` |
+| Switch to another thread | replace |
+| Close | back, or replace when the thread was loaded directly |
+| Change a filter | push in the list, replace next to a thread |
+| Open the reply on a phone | push the same address, with `reply` in the state |
+
+So Back always closes the thread, and on a phone first the reply. Back also closes a sheet there and nothing else, as long as there is a page of MiniCRM to go back to: a sheet has no history entry of its own. Threads are loaded one at a time; when several are asked for quickly, only the last one shows. `panel.js` sets up the scripts of a thread and removes their listeners when it makes way. Before that it saves the draft, and asks when that is impossible.
+
+**Forms.** Mutating actions are ordinary `POST` forms that answer with a redirect and a notice, so they work without JavaScript, and CSRF protection and the `data-confirm` dialog apply to all of them. Those in the list (row menus, bulk actions) reload the page. `route.js` sends the ones in the open thread itself: `fetch` follows the redirect with the same headers and gets the panel fragment. Then:
+
+- The list is refreshed, also when it would normally wait.
+- When the answer is the same thread, `panel.js` replaces only the parts (`data-part`) that changed. Messages that are already on screen keep their frame, and stay open or closed.
+- A refusal (`413`, `422`) shows the panel with its errors and the text that was sent. Without an answer the panel stays as it is, with a notice that the action may not have been saved.
+- While a form is being sent or a thread is loaded again, the panel is `inert`: text typed then would disappear with the answer. Opening another thread waits for the answer.
+- Transitions that finish a thread go on to the next one; see [`workflow-and-threading.md`](./workflow-and-threading.md#moving-on-to-the-next-thread).
+
+**Keyboard (`keys.js`).** Shortcuts act on what is on screen: the open thread, or the row that has the focus.
+
+| Key | List | Thread open |
+|---|---|---|
+| `j` / `k` | Next / previous row | Next / previous thread |
+| `Enter`, `o` | Open | |
+| `r` | | Reply |
+| `c` / `s` | Complete / spam | Complete / spam |
+| `x` | Select | |
+| `/` | Search | Search |
+| `Esc` | Leave the row | Close the menu, then the reply, then the thread |
+
+Keys that are pressed inside an email do not reach the page, because its frame is sandboxed.
+
+**CSP constraint.** `script-src 'self'` forbids inline script and `eval`. htmx compiles trigger *filters* (`every 60s [cond]`) with `new Function`, so triggers are unconditional and behavioural gating is done in a `htmx:beforeRequest` listener that calls `event.preventDefault()` (see `frontend/src/inbox-refresh.js`, `isPaused()`). `htmx.config.allowEval` is therefore set to `false` in the `htmx-config` meta tag (`layout_header.html`).
+
+**No page copies in the browser.** The same meta tag turns off htmx's own history (`historyEnabled`, `historyCacheSize`), so pages with customer data are never stored in `localStorage`.
+
+**JavaScript layer (`frontend/src/` → `internal/web/static/app.js`).** Written as ES modules and bundled/minified by `esbuild` (`cd frontend && npm run build`). The bundle is committed and CI fails if it is stale. Modules: `inbox-refresh.js` (pause logic, selection restore across swaps, pull-to-refresh), `route.js` (opening and closing threads, browser history), `panel.js` (setup and clean-up of the open thread), `position.js` (place in the list), `draft.js` (reply draft autosave with revision/409 conflict handling), `selection.js` (bulk selection), `rows.js`, `chrome.js` (notices and questions), `frames.js` (sandboxed email iframe sizing), `keys.js` (keyboard navigation), `divider.js` (width of the list), `reply.js` (opening and closing the reply), `phone.js` and `menu.js` (the phone layout and its sheets). They are unit-tested with vitest + jsdom; see [`docs/testing.md`](./testing.md).
 
 The reply editor is the one deliberate exception: a ProseMirror bundle (`frontend/editor.js` → `static/editor.js`) that hides a `<textarea>` and dispatches an `editorchange` event on the form, so `draft.js` and the reply form stay plain HTML controls.

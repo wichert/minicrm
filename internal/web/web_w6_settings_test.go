@@ -141,6 +141,9 @@ func TestHandleGetActivity(t *testing.T) {
 	if got := strings.Count(body, `data-label="Time"`); got != 50 {
 		t.Fatalf("expected 50 entries on page 1, got %d", got)
 	}
+	if !strings.Contains(body, `data-platform="android"`) {
+		t.Error("the page does not say which look a phone gets")
+	}
 	if !strings.Contains(body, `href="/settings/activity?page=2"`) {
 		t.Fatal("expected next-page link on page 1")
 	}

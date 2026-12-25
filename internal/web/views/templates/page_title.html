@@ -1,0 +1,2 @@
+{{define "page_title"}}{{if .Title}}{{.Title}} — {{end}}{{template "app_name" .}}{{end}}
+{{define "app_name"}}{{if .AppName}}{{.AppName}}{{else}}MiniCRM{{end}}{{end}}

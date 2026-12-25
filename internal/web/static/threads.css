@@ -1,0 +1,1563 @@
+/* The thread workspace: the bar with tabs and filters, the thread list, and the open
+   thread. The markup is the same for every shape; data-view on .workspace ("list" or
+   "thread") and the width of the window decide what is shown.
+
+     from 1280px   the workspace fills the window; the list and the thread sit side by
+                   side and scroll separately
+     below that    the list or the thread, and the page itself scrolls. Pull-to-refresh
+                   and the browser's shrinking toolbar depend on that.
+     to 768px      phone.css comes on top of this. */
+
+:root {
+  --row-hover: #f8f9fc;
+  --row-last: #f3f4fb;
+  --row-current: #e6e9ff;
+  --ws-inset: max(24px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --ws-list-width: 400px;
+}
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.workspace-page .container {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.workspace[data-view="list"] .ws-thread,
+.ws-divider {
+  display: none;
+}
+
+/* Markup for phones only; see phone.css. */
+.app-bar,
+.pick-bar,
+.filter-line,
+.search-cancel {
+  display: none;
+}
+
+@media (min-width: 769px) {
+  .phone-only {
+    display: none !important;
+  }
+}
+
+html:not(.js) .phone-only {
+  display: none !important;
+}
+
+/* A label with a part that phones leave out keeps the space of a normal word. */
+.btn:has(> .wide-only) {
+  gap: 0.27em;
+}
+
+/* ---------- Bar: tabs and filters ---------- */
+
+.ws-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px max(var(--ws-inset), env(safe-area-inset-right)) 12px max(var(--ws-inset), env(safe-area-inset-left));
+  background: var(--bg);
+  border-bottom: 1px solid #dbe1ea;
+}
+
+.tab-strip {
+  position: relative;
+  min-width: 0;
+}
+
+.tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: #e6e9f2;
+  border-radius: 8px;
+}
+
+.tabs-main,
+.filter-fields {
+  display: contents;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: #46566a;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tab .count-pill {
+  min-width: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+
+.tab:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.tab[aria-current="true"],
+.tab-more[data-active-more="true"] > .tab-more-trigger {
+  background: var(--surface);
+  color: var(--primary-strong);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+
+.tab-more {
+  display: inline-flex;
+}
+
+.tab-more-trigger {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.tab-more-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.tab-more-trigger::after {
+  content: "▾";
+  font-size: 0.75rem;
+  line-height: 1;
+  opacity: 0.75;
+}
+
+.tab-more-popover {
+  left: 0;
+  right: auto;
+  min-width: 11.5rem;
+}
+
+.tab-more-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  text-decoration: none;
+}
+
+.tab-more-item[aria-current="true"] {
+  background: #eef0fa;
+  color: var(--primary-strong);
+  font-weight: 600;
+}
+
+.filter-inline {
+  display: flex;
+  flex: 1 1 32rem;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+}
+
+.filter-inline .field-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.filter-inline .inline-field select {
+  height: 36px;
+  padding: 0 8px;
+  font-size: 14px;
+}
+
+/* A long name must not take the room of the search field. */
+@media (min-width: 769px) {
+  .filter-inline .inline-field select {
+    max-width: clamp(11rem, 18vw, 18rem);
+    text-overflow: ellipsis;
+  }
+}
+
+.search-field {
+  position: relative;
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.search-field input[type="search"] {
+  width: 100%;
+  height: 36px;
+  padding-left: 2.1rem;
+  padding-right: 2.2rem;
+  font-size: 14px;
+  appearance: none;
+}
+
+.search-field input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search-icon {
+  position: absolute;
+  left: 0.7rem;
+  display: inline-flex;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.search-clear {
+  position: absolute;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 1.2rem;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.search-clear:hover {
+  background: #eef0f6;
+  color: var(--text);
+}
+
+.search-field input:placeholder-shown ~ .search-clear {
+  display: none;
+}
+
+@media (max-width: 1180px) {
+  .filter-inline {
+    flex-basis: 100%;
+  }
+}
+
+/* Tablets: easier to touch, and iPadOS zooms in on fields with smaller text. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .tab {
+    height: 40px;
+  }
+
+  .search-field input[type="search"],
+  .filter-inline .inline-field select {
+    height: 40px;
+    font-size: 16px;
+  }
+}
+
+/* ---------- List ---------- */
+
+.ws-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--surface);
+}
+
+.results-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 34px;
+  padding: 0 var(--ws-inset);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.results-count {
+  margin: 0;
+  font-size: inherit;
+}
+
+.refresh-meta {
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.refresh-meta:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.ws-list .table-wrap {
+  overflow: visible;
+}
+
+.ws-list .empty-state {
+  margin: 0;
+  padding: 40px var(--ws-inset);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.list-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 12px var(--ws-inset);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.list-truncated {
+  margin: 0;
+  padding: 12px var(--ws-inset);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* ---------- Rows ---------- */
+
+.threads-table,
+.threads-table tbody {
+  display: block;
+  font-size: 15px;
+}
+
+/* Each row explains itself, so the column headers are for screen readers only. */
+.threads-table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The row is one grid. The wrappers inside it have no box of their own, so the same
+   markup can become one line or two. */
+.thread-row {
+  position: relative;
+  display: grid;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.thread-row > td {
+  padding: 0;
+  border: 0;
+}
+
+.thread-row > .thread-cell,
+.thread-rowline,
+.thread-meta {
+  display: contents;
+}
+
+.thread-row:hover {
+  background: var(--row-hover);
+}
+
+.thread-row[data-last-open] {
+  background: var(--row-last);
+}
+
+.thread-row[aria-current="true"] {
+  background: var(--row-current);
+}
+
+.thread-link,
+.thread-snippet,
+.thread-customer,
+.thread-owner {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thread-link,
+.thread-link:hover {
+  color: var(--text);
+  font-weight: 450;
+  text-decoration: none;
+}
+
+.thread-row-new .thread-link {
+  font-weight: 700;
+}
+
+.thread-link:focus-visible {
+  box-shadow: none;
+}
+
+/* The whole row shows where keyboard focus is, because the whole row opens the thread. */
+.thread-row:has(.thread-link:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.thread-snippet {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.thread-customer,
+.thread-owner {
+  font-size: 14px;
+}
+
+.thread-owner {
+  color: var(--muted);
+}
+
+.badge-draft {
+  background: #e0e7ff;
+  color: #3730a3;
+  border-color: #c7d2fe;
+}
+
+.select-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.select-label input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.age-cell {
+  text-align: right;
+}
+
+.age-cell time {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.actions-cell .row-menu {
+  display: inline-flex;
+}
+
+/* One line: the list has the window to itself. */
+@media (min-width: 769px) {
+  [data-view="list"] .thread-row {
+    grid-template-columns: 36px minmax(0, 5fr) minmax(0, 1.1fr) minmax(0, 1.9fr) 104px 108px 34px;
+    grid-template-areas: "select main customer owner status age actions";
+    column-gap: 12px;
+    height: 46px;
+    padding: 0 max(16px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+  }
+
+  .threads-table[data-no-select] .thread-row {
+    padding-left: var(--ws-inset);
+  }
+
+  [data-view="list"] .select-cell { grid-area: select; }
+  [data-view="list"] .thread-customer { grid-area: customer; }
+  [data-view="list"] .thread-owner { grid-area: owner; }
+  [data-view="list"] .status-cell { grid-area: status; }
+  [data-view="list"] .age-cell { grid-area: age; }
+  [data-view="list"] .actions-cell { grid-area: actions; text-align: right; }
+
+  [data-view="list"] .thread-line {
+    grid-area: main;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  [data-view="list"] .thread-line > .badge,
+  [data-view="list"] .thread-line > .count-pill {
+    flex: none;
+  }
+
+  [data-view="list"] .thread-link {
+    flex: 0 1 auto;
+    max-width: 62%;
+  }
+
+  [data-view="list"] .thread-snippet {
+    flex: 1 1 0;
+  }
+
+  [data-view="list"] .age-short {
+    display: none;
+  }
+
+  /* Completed and spam threads cannot be selected and have no actions. */
+  [data-view="list"] [data-no-select] .thread-row {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 1.1fr) minmax(0, 1.9fr) 104px 128px;
+    grid-template-areas: "main customer owner status age";
+    padding-right: var(--ws-inset);
+  }
+}
+
+/* Too narrow for five columns: the owner goes below the customer. */
+@media (min-width: 769px) and (max-width: 999px) {
+  [data-view="list"] .thread-row {
+    grid-template-columns: 36px minmax(0, 5fr) minmax(0, 3fr) 100px 100px 34px;
+    grid-template-areas: "select main customer status age actions";
+    height: 56px;
+  }
+
+  [data-view="list"] [data-no-select] .thread-row {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) 100px 124px;
+    grid-template-areas: "main customer status age";
+  }
+
+  [data-view="list"] .thread-meta {
+    grid-area: customer;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+}
+
+/* Two lines: next to an open thread. On phones it looks the same; see phone.css. */
+@media screen and (min-width: 1280px) {
+  [data-view="thread"] .thread-row {
+    grid-template-columns: fit-content(45%) minmax(0, 1fr) auto;
+    gap: 1px 0;
+    align-content: center;
+    height: 64px;
+    padding: 0 14px 0 var(--ws-inset);
+  }
+}
+
+@media screen and (min-width: 1280px) {
+  [data-view="thread"] .thread-line { display: contents; }
+  [data-view="thread"] .thread-link { grid-area: 1 / 1 / 2 / 3; }
+  [data-view="thread"] .age-cell { grid-area: 1 / 3; padding-left: 10px; }
+  [data-view="thread"] .thread-customer { grid-area: 2 / 1; font-size: 13.5px; }
+  [data-view="thread"] .thread-snippet { grid-area: 2 / 2 / 3 / 4; font-size: 13.5px; }
+  [data-view="thread"] .thread-line:has(.badge-draft) .thread-snippet { grid-column-end: 3; }
+  [data-view="thread"] .badge-draft { grid-area: 2 / 3; justify-self: end; margin-left: 10px; }
+
+  [data-view="thread"] .thread-line .count-pill,
+  [data-view="thread"] .thread-owner,
+  [data-view="thread"] .select-cell,
+  [data-view="thread"] .actions-cell {
+    display: none;
+  }
+
+  /* Still there for screen readers. */
+  [data-view="thread"] .age-long,
+  [data-view="thread"] .status-cell {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  [data-view="thread"] .thread-snippet::before { content: "\00a0·\00a0"; }
+}
+
+/* ---------- Selecting several threads ---------- */
+
+.bulk-actions,
+.bulk-actions-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.bulk-actions {
+  margin: 0;
+  padding: 0.6rem 0.9rem;
+}
+
+.row-menu [data-row-select] {
+  display: none;
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"],
+select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* With JavaScript the bar floats over the list, so that selecting the first thread does
+   not move the rows. Without it the bar is always there, above the list. */
+html.js .bulk-actions {
+  position: fixed;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
+  z-index: 30;
+  width: max-content;
+  max-width: min(46rem, calc(100vw - 2rem));
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 0.6rem;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+}
+
+html.js .bulk-actions[data-has-selection="false"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(0.75rem);
+}
+
+/* Room to scroll the last row out from under the bar. On phones the bar is lower. */
+@media (min-width: 768.02px) {
+  html.js [data-inbox-results]:has(.bulk-actions[data-has-selection="true"]) {
+    padding-bottom: 8rem;
+  }
+
+  html.js .ws-scroll:has(.bulk-actions[data-has-selection="true"]) {
+    scroll-padding-bottom: 8rem;
+  }
+}
+
+/* Next to an open thread there are no checkboxes. */
+.workspace[data-view="thread"] .bulk-actions {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html.js .bulk-actions {
+    transition: opacity 160ms ease, transform 160ms ease, visibility 160ms;
+  }
+}
+
+/* ---------- Open thread ---------- */
+
+.ws-thread {
+  --pad: max(28px, env(safe-area-inset-left), env(safe-area-inset-right));
+  min-width: 0;
+  background: var(--surface);
+}
+
+/* Opening a thread usually takes less time than anyone notices. Only when it takes longer,
+   the old thread fades. */
+.ws-thread[aria-busy="true"] > * {
+  animation: ws-busy 150ms 250ms forwards;
+}
+
+@keyframes ws-busy {
+  to { opacity: 0.5; }
+}
+
+.thread-head {
+  padding: 0 20px 14px var(--pad);
+  border-bottom: 1px solid var(--border);
+}
+
+.thread-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 60px;
+  padding: 12px 0;
+  background: var(--surface);
+}
+
+.thread-bar form {
+  margin: 0;
+}
+
+.thread-bar .btn,
+.thread-bar select {
+  height: 36px;
+  min-height: 36px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 14px;
+}
+
+.thread-bar .btn {
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.thread-bar select {
+  max-width: 12rem;
+  padding: 0 8px;
+  text-overflow: ellipsis;
+}
+
+.btn-spam,
+.btn-spam:hover {
+  color: var(--danger-strong);
+}
+
+.btn-spam:hover {
+  background: var(--danger-soft);
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-right: 10px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.back-link:hover {
+  color: var(--primary-strong);
+}
+
+.thread-nav,
+.thread-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.thread-nav {
+  margin-left: -10px;
+}
+
+.thread-actions {
+  flex: 1;
+  justify-content: flex-end;
+}
+
+.thread-bar .btn-icon {
+  width: 36px;
+  height: 36px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.thread-bar .btn-icon:hover {
+  background: #eef0f6;
+}
+
+.thread-bar .btn-icon[aria-disabled="true"] {
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.4;
+  cursor: default;
+}
+
+.thread-position {
+  color: var(--muted);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The line before the button that closes the thread. */
+.thread-close {
+  position: relative;
+  margin-left: 14px;
+}
+
+.thread-close::before {
+  content: "";
+  position: absolute;
+  left: -11px;
+  top: 5px;
+  bottom: 5px;
+  width: 1px;
+  background: #dbe1ea;
+}
+
+/* Without the list next to it, the link back does this. */
+html:not(.js) .thread-close,
+.ws-solo .thread-close {
+  display: none;
+}
+
+.thread-head h1 {
+  margin: 0 0 6px;
+  font-size: 24px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+/* These take the focus when a thread opens; they are not something to operate. */
+.thread-head h1:focus,
+.ws-scroll:focus,
+.thread-scroll:focus,
+.ws-thread .error-page h1:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.thread-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.thread-facts > li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.customer-email {
+  color: var(--muted);
+}
+
+.thread-head .form-errors {
+  margin: 12px 0 0;
+}
+
+.banner,
+.unsent-draft {
+  margin: 16px var(--pad);
+  padding: 14px 16px;
+  border: 1px solid #c7d2fe;
+  border-radius: 9px;
+  background: var(--primary-soft);
+}
+
+.banner h2,
+.unsent-draft h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.banner p,
+.unsent-draft p {
+  max-width: 74ch;
+}
+
+.banner form {
+  margin: 0 0 10px;
+}
+
+.unsent-draft {
+  border-color: var(--border-strong);
+  background: var(--bg);
+}
+
+/* ---------- Previous conversations and activity ---------- */
+
+.previous-conversations,
+.activity {
+  padding: 0 var(--pad);
+  font-size: 14px;
+}
+
+.previous-conversations {
+  border-bottom: 1px solid var(--border);
+}
+
+.previous-conversations > summary,
+.activity > summary {
+  min-height: 44px;
+  padding: 11px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.activity > summary h2 {
+  display: inline;
+  margin: 0;
+  font-size: inherit;
+  letter-spacing: normal;
+}
+
+.previous-conversations > .helper {
+  margin: 0;
+}
+
+.previous-conversations-list,
+.timeline {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.previous-conversation-row {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.previous-conversation-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.previous-conversation-link {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.previous-conversation-link:hover {
+  color: var(--primary-strong);
+  text-decoration: underline;
+}
+
+.previous-conversation-meta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.previous-conversation-snippet {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  max-width: 100ch;
+  margin: 2px 0 0;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.timeline li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.timeline time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.timeline .timeline-section {
+  padding: 14px 0 6px;
+}
+
+.timeline-section h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+/* ---------- Messages ---------- */
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  padding: 4px max(20px, env(safe-area-inset-right)) 4px var(--pad);
+  border-bottom: 1px solid var(--border);
+}
+
+.section-heading h2 {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: normal;
+}
+
+.message {
+  border-bottom: 1px solid var(--border);
+}
+
+.message > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.message > summary::-webkit-details-marker {
+  display: none;
+}
+
+.message-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px var(--pad);
+  font-size: 14px;
+}
+
+.message-header:hover {
+  background: var(--row-hover);
+}
+
+.message-header:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+.message-header > .badge,
+.message-time,
+.attachment-chip {
+  flex: none;
+}
+
+.message-from {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-address,
+.message-snippet,
+.message-recipients,
+.attachment-chip {
+  color: var(--muted);
+}
+
+.message:not([open]) .message-address,
+.message[open] .message-snippet {
+  display: none;
+}
+
+.message-snippet {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message[open] .message-from {
+  flex: 1;
+  max-width: none;
+}
+
+.message-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.message-recipients {
+  margin: -6px 0 0;
+  padding: 0 var(--pad) 8px;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+/* The email itself has a margin of 16px. */
+.email-frame {
+  display: block;
+  width: calc(100% - var(--pad) + 16px);
+  height: 170px;
+  min-height: 0;
+  margin-left: calc(var(--pad) - 16px);
+  frame-sizing: content-block-size;
+  border: 0;
+  background: #fff;
+}
+
+.message > .attachments {
+  margin: 0;
+  padding: 4px var(--pad) 20px;
+  font-size: 14px;
+}
+
+.remote-image-notice,
+.delivery-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0 var(--pad) 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--bg);
+  font-size: 14px;
+}
+
+.remote-image-notice p,
+.delivery-notice p {
+  flex: 1 1 16rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.delivery-notice form {
+  margin: 0;
+}
+
+.delivery-notice {
+  border-color: #fcd34d;
+  background: #fffbeb;
+}
+
+.delivery-notice-failed {
+  border-color: #fca5a5;
+  background: var(--danger-soft);
+}
+
+/* ---------- Reply ---------- */
+
+.reply-dock {
+  position: relative;
+  padding: 12px var(--pad) 14px;
+  border-top: 1px solid #dbe1ea;
+  background: #f8f9fc;
+}
+
+.reply-closed {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Only where the reply can be opened and closed; see below. */
+.reply-open,
+[data-close-reply] {
+  display: none;
+}
+
+.reply-open {
+  width: 100%;
+  max-width: 864px;
+  height: 44px;
+  padding: 0 16px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  color: #4b5a6b;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.reply-open:hover {
+  border-color: var(--muted);
+}
+
+.reply-card {
+  max-width: 864px;
+}
+
+.reply-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.reply-route {
+  margin: 0;
+  padding: 4px 0;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.reply-route strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.reply-card > .helper {
+  margin: 0 0 8px;
+}
+
+.reply-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+}
+
+.reply-recipients {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.reply-recipients label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+
+.reply-textarea {
+  min-height: 8.5rem;
+}
+
+.reply-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.reply-footer [data-draft-status] {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.reply-footer .btn-ghost {
+  margin-left: -14px;
+}
+
+/* While files are dragged over the page, the whole reply is the drop area. */
+.reply-dock[data-dropping]::after {
+  content: "Drop files here to attach them";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--primary);
+  background: rgba(238, 242, 255, 0.92);
+  color: var(--primary-strong);
+  font-size: 17px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* ---------- One panel at a time ---------- */
+
+/* Also on paper, where every page has to follow the one before it. */
+@media (max-width: 1279.98px), print {
+  .workspace[data-view="thread"] .ws-list,
+  .workspace[data-view="thread"] .ws-bar {
+    display: none;
+  }
+
+  .ws-bar,
+  .thread-bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+
+  .thread-head {
+    display: contents;
+  }
+
+  .thread-bar {
+    padding-inline: max(var(--pad), env(safe-area-inset-left)) max(20px, env(safe-area-inset-right));
+    border-bottom: 1px solid #dbe1ea;
+  }
+
+  .thread-head > :not(.thread-bar) {
+    margin-inline: var(--pad);
+  }
+
+  .thread-head h1 {
+    margin-top: 16px;
+  }
+
+  .thread-facts {
+    padding-bottom: 14px;
+  }
+
+  .thread-scroll {
+    border-top: 1px solid var(--border);
+  }
+
+  .thread-close {
+    display: none;
+  }
+
+  .reply-dock {
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+}
+
+/* So that what gets the focus is not behind one of the bars. phone.css has its own. */
+@media (min-width: 768.02px) and (max-width: 1279.98px) {
+  html:has(.workspace[data-view="list"]) {
+    scroll-padding-block: 130px 60px;
+  }
+
+  html:has(.bulk-actions[data-has-selection="true"]) {
+    scroll-padding-bottom: 156px;
+  }
+
+  html:has(.workspace[data-view="thread"]) {
+    scroll-padding-block: 72px 0;
+  }
+}
+
+/* ---------- Side by side ---------- */
+
+@media screen and (min-width: 1280px) {
+  .workspace-page {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .workspace-page main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .workspace-page .workspace,
+  .workspace-page .ws-body,
+  .ws-list,
+  .ws-scroll {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .workspace-page .ws-body {
+    display: flex;
+  }
+
+  .ws-scroll,
+  .workspace-page .thread-scroll {
+    position: relative;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .workspace[data-view="thread"] .ws-list {
+    flex: none;
+    width: var(--ws-list-width);
+    /* What the buttons of the thread need; divider.js uses the same number. */
+    max-width: calc(100vw - 800px);
+    border-right: 1px solid var(--border-strong);
+  }
+
+  /* It lies over the line between the list and the thread, and takes no space itself. */
+  html.js .workspace[data-view="thread"] .ws-divider {
+    position: relative;
+    z-index: 10;
+    display: block;
+    flex: none;
+    width: 11px;
+    margin: 0 -5px 0 -6px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .ws-divider::after {
+    content: "";
+    position: absolute;
+    inset: 0 4px;
+    border-radius: 2px;
+  }
+
+  .ws-divider:hover::after,
+  .ws-divider:focus-visible::after,
+  [data-resizing] .ws-divider::after {
+    background: var(--primary);
+  }
+
+  .ws-divider:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+
+  [data-resizing] {
+    cursor: col-resize;
+    user-select: none;
+  }
+
+  /* The heading and the reply stay where they are; the messages scroll in between. */
+  .workspace-page .ws-thread {
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .workspace-page [data-view="thread"] .ws-thread {
+    display: flex;
+  }
+
+  .workspace-page .thread-head {
+    flex: none;
+  }
+
+  /* In a low window, a tall head makes room for the reply instead of covering it. */
+  .workspace-page .ws-thread:has([data-reply-open]) .thread-head {
+    flex: 0 1 auto;
+    min-height: 60px;
+    overflow-y: auto;
+  }
+
+  .workspace-page .ws-thread:has([data-reply-open]) .thread-bar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+
+  .workspace-page .ws-thread:has([data-reply-open]) .thread-scroll {
+    flex-basis: 0;
+  }
+
+  /* With a long subject or a low window, the messages and the reply share what is left. */
+  .workspace-page .thread-head h1 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+
+  .workspace-page .thread-scroll {
+    flex: 1;
+    min-height: 80px;
+  }
+
+  /* The list is right there. */
+  .workspace-page .back-link {
+    display: none;
+  }
+
+  html.js .workspace-page .reply-dock:not([data-reply-open]) .reply-card {
+    display: none;
+  }
+
+  html.js .workspace-page .reply-dock:not([data-reply-open]) .reply-open {
+    display: block;
+  }
+
+  html.js .workspace-page [data-close-reply] {
+    display: inline-flex;
+  }
+
+  .workspace-page .reply-dock[data-reply-open],
+  html:not(.js) .workspace-page .reply-dock {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    min-height: 0;
+    max-height: 60%;
+    padding-bottom: 0;
+  }
+
+  /* The card scrolls and not the dock, so that the drop area covers what is visible. */
+  .workspace-page .reply-card {
+    max-width: none;
+    min-height: 0;
+    margin: 0 calc(-1 * var(--pad));
+    padding: 0 var(--pad);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-bottom: 72px; /* The buttons at the bottom would cover what is typed. */
+  }
+
+  .workspace-page .reply-card > * {
+    max-width: 864px;
+  }
+
+  .workspace-page .reply-footer {
+    position: sticky;
+    bottom: 0;
+    padding: 10px 0 14px;
+    background: #f8f9fc;
+  }
+
+  .workspace-page .thread-head .form-errors {
+    max-height: 30vh;
+    overflow-y: auto;
+  }
+}
+
+/* ---------- Notices ---------- */
+
+/* A notice floats over the list, so that it does not push the page down. Without
+   JavaScript it cannot be dismissed, so there it stays in the page. */
+html.js .workspace-page .flash {
+  position: fixed;
+  left: var(--ws-inset);
+  bottom: 50px;
+  z-index: 35;
+  max-width: 460px;
+  margin: 0;
+  padding: 8px 8px 8px 16px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 14px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.28);
+}
+
+html.js .workspace-page .flash-error {
+  background: #7f1d1d;
+}
+
+html.js .workspace-page .flash a,
+html.js .workspace-page .flash a:hover {
+  color: inherit;
+}
+
+html.js .workspace-page .flash :focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* Next to an open thread it stays above the list. */
+@media screen and (min-width: 1280px) {
+  html.js .workspace-page:has(.workspace[data-view="thread"]) .flash {
+    max-width: min(calc(var(--ws-list-width) - 2 * var(--ws-inset)), calc(100vw - 800px - 2 * var(--ws-inset)));
+  }
+}
+
+/* Above the bar for selected threads. */
+html.js .workspace-page:has(.bulk-actions[data-has-selection="true"]) .flash {
+  bottom: 156px;
+}
+
+html.js .workspace-page .flash-dismiss {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+}

@@ -10,5 +10,10 @@
       </div>
     </form>
   </dialog>
+  {{/* Phones show menus here. menu.js fills it from the controls that wide screens show. */}}
+  <dialog id="menu-sheet" class="sheet menu-sheet" aria-labelledby="menu-sheet-title">
+    <h2 id="menu-sheet-title" tabindex="-1"></h2>
+    <div data-menu-items></div>
+  </dialog>
 </body>
 </html>

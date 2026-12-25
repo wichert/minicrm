@@ -1,7 +1,12 @@
-
+{{define "error_message"}}
 <div class="error-page">
   <p class="error-code">{{.StatusCode}}</p>
   <h1>{{.Heading}}</h1>
   <p>{{.Message}}</p>
-  <a class="btn btn-primary" href="/threads">Back to threads</a>
+  <a class="btn btn-primary" href="/threads" data-close-thread>Back to threads</a>
 </div>
+{{end}}
+{{/* An error in the place of the open thread; see thread_panel_fragment. */}}
+{{define "error_panel_fragment"}}<title>{{template "page_title" .}}</title>
+<section class="ws-thread" id="thread-panel" aria-label="Thread">{{template "error_message" .}}</section>{{end}}
+{{template "error_message" .}}
