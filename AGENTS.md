@@ -4,7 +4,8 @@
 
 Read these documents before making architectural or functional changes:
 
-- **[`README.md`](./README.md)** — Overview, environment variable reference, build/run instructions, and basic usage.
+- **[`README.md`](./README.md)** — Introduction for non-technical readers, screenshots (`docs/images/`), and a quick start. Keep technical details in `docs/`.
+- **[`docs/deployment.md`](./docs/deployment.md)** — Running the published image, build/run instructions, environment variable reference, and the Docker Compose test stack.
 - **[`docs/architecture.md`](./docs/architecture.md)** — System overview, component diagram, technology stack, and package layout.
 - **[`docs/authentication.md`](./docs/authentication.md)** — Production OAuth2/OIDC setup, PKCE authentication flow, OIDC group-based mail-account access, Kanidm setup guide, pre-created user resolution, and dummy OIDC server (`cmd/dev-oidc` / `internal/auth/devidm`).
 - **[`docs/imap.md`](./docs/imap.md)** — IMAP & SMTP requirements, `INBOX`/`Sent` UID synchronization (incl. replies sent from other mail clients), `Archive`/`Junk`/`Sent` folder lifecycle, and safe external deletion from `Archive`.

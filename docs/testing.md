@@ -61,6 +61,8 @@ The progressive-enhancement layer is written as ES modules in `frontend/src/` an
 cd frontend && npm ci && npm test && npm run build
 ```
 
+The bundles are checked in, so the Go and Docker builds do not require Node. `editor.js` is a restricted ProseMirror build from `frontend/editor.js`. Without JavaScript the reply textarea remains available, the inbox falls back to plain forms, and filter and pagination links keep working. htmx (`internal/web/static/htmx.min.js`) is vendored and not a build dependency; see [`internal/web/static/vendor/README.md`](../internal/web/static/vendor/README.md) for its source and SHA-256.
+
 `vitest` runs in a `jsdom` environment (`frontend/vitest.config.js`) against `frontend/test/*.test.js`. The suites target logic that unit tests can actually pin down. For the draft autosave module (`src/draft.js`): autosave debounce, adopting the server revision, the `409` conflict path (stop saving, keep the user's text, block submit), blocking submit while the initial check is unfinished, saving and discarding the attached files with the text, and the `beforeunload` guard (dirty, saving, or files not uploaded; never while sending). For the reply attachment list (`src/attachments.js`): adding and removing files in several steps, uploading them to the draft, keeping files that could not be uploaded, taking over the files of a restored draft, dropping files on the reply card, clearing them with a discarded draft, selections restored by back navigation, and blocking submit for empty files or files over the total size limit. For the reply recipients (`src/recipients.js`): blocking submit until somebody is selected. 
 
 The workspace has its own suites. `route.test.js`: what is on screen, the address and the browser history after opening, switching and closing threads, sending forms, changing filters, Back and Forward while something is loading, and leaving with a draft that can or cannot be saved. `panel.test.js`: no listeners stay behind when threads are opened one after another. `keys.test.js`: which thread a shortcut acts on, the order of `Esc`, and no shortcuts while typing. `inbox-refresh.test.js` and `chrome.test.js`: refreshing the list without losing focus, selection or confirmations. `phone.test.js`: menus and sheets operate the controls of the page, the filter line, and selecting. `divider.test.js`: dragging, keys and limits of the list width. `test/helpers.js` holds the page they share.
@@ -107,7 +109,7 @@ MINICRM_DATABASE_URL='postgres://minicrm:minicrm@localhost:5432/minicrm?sslmode=
 go test -v -race ./e2e/...
 ```
 
-See [README.md](../README.md#docker-compose-test-stack) for the seeded accounts, published ports, and reset instructions.
+See [`deployment.md`](./deployment.md#docker-compose-test-stack) for the seeded accounts, published ports, and reset instructions.
 
 `internal/seed` covers the declarative loader: unit tests reject unknown accounts, non-increasing dates, and assignees without access, and round-trip generated RFC 822 through `mail.ParseRFC5322`. `TestSeedPipeline` (in `internal/mail`, build tag `seedintegration`) runs the full pipeline against a disposable database (`TEST_DATABASE_URL`) and an in-memory IMAP server: APPEND, sync, workflow transitions, and drained move jobs.
 

@@ -60,6 +60,7 @@ Mail accounts are configured with numbered `MINICRM_ACCOUNT_<N>_*` environment v
 
 | Document | Topics Covered |
 |---|---|
+| **[`docs/deployment.md`](./deployment.md)** | Running the published image, building from source, environment variable reference, and the Docker Compose test stack. |
 | **[`docs/authentication.md`](./authentication.md)** | OAuth2 / OIDC configuration, PKCE authorization flow, pre-created user resolution, and the standalone dummy IDM (`cmd/dev-oidc`). |
 | **[`docs/imap.md`](./imap.md)** | Mail server requirements (IMAP & SMTP), `INBOX` UID synchronization, asynchronous `Archive` / `Junk` / `Sent` folder jobs, and safe deletion from `Archive`. |
 | **[`docs/storage.md`](./storage.md)** | PostgreSQL schema reference, UTC `TIMESTAMPTZ` + `display_timezone`, immutable audit trails (`audit_logs` & `thread_events`), `pgx.QueryTracer` structured logging, and content-addressed local disk attachment storage. |
