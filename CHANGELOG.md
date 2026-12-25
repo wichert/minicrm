@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.8.0](https://github.com/wichert/minicrm/compare/v1.7.0...v1.8.0) (2026-12-25)
+
+
+### Features
+
+* **inbox:** show the list and the open thread in one view ([#86](https://github.com/wichert/minicrm/issues/86)) ([716a5d8](https://github.com/wichert/minicrm/commit/716a5d810d5015bdb6bc26b6caec9fca442d82e9))
+
+
+### Bug Fixes
+
+* **dev-oidc:** only redirect to registered callback URLs ([#84](https://github.com/wichert/minicrm/issues/84)) ([bf833c8](https://github.com/wichert/minicrm/commit/bf833c80d895dcaa57687e7cd73b1f453bd6fafc))
+
 ## [1.7.0](https://github.com/wichert/minicrm/compare/v1.6.0...v1.7.0) (2026-12-24)
 
 
